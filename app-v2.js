@@ -70,8 +70,7 @@
     if(joined==="TOOL"||joined==="TOOLS")return "TLS";
     if(joined==="OFFICE SUPPLY"||joined==="OFFICE SUPPLIES")return "OS";
     if(joined==="APPLIANCE"||joined==="APPLIANCES")return "APP";
-    if(!words.length)return "MISC";
-    return (words.length>1?words.map(w=>w[0]).join(""):words[0].slice(0,4)).slice(0,6);
+    throw new Error("Unsupported category: "+String(category||"(blank)")+". Choose Electronics, Equipment, Assets, Furniture, Supplies, Vehicles, Tools, Office Supplies, or Appliances.");
   }
   async function nextSkus(category,count){
     const code=categoryCode(category),prefix="SL-"+code+"-";
