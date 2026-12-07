@@ -26,8 +26,19 @@
   }
   document.addEventListener("click",e=>{
     const approve=e.target.closest("[data-approve-request]");
-    if(approve){e.preventDefault();approve.disabled=true;approveRequest(approve.dataset.approveRequest).catch(err=>msg("Approval failed: "+err.message,true)).finally(()=>{approve.disabled=false;});}
+    const decline=e.target.closest("[data-decline-request]");
+    const checkout=e.target.closest("[data-checkout-request]");
+    const returned=e.target.closest("[data-return-request]");
+    const button=approve||decline||checkout||returned;
+    if(!button)return;
+    e.preventDefault();button.disabled=true;
+    const task=approve?approveRequest(approve.dataset.approveRequest)
+      :decline?declineRequest(decline.dataset.declineRequest)
+      :checkout?checkoutApprovedRequest(checkout.dataset.checkoutRequest)
+      :returnCheckedOutItem(returned.dataset.returnRequest);
+    Promise.resolve(task).catch(err=>msg(err.message||"Action failed.",true)).finally(()=>{button.disabled=false;});
   });
+
   async function start(){
     const {data:{user}}=await sb.auth.getUser();if(!user)return showLogin();
     const {data,error}=await sb.from("inventory_profiles").select("role,email").eq("user_id",user.id).maybeSingle();
@@ -56,7 +67,27 @@
     $("loclist").innerHTML=locations.map(x=>'<div class="catline">'+esc(x)+'</div>').join("");
     $("summary").textContent=products.length+" separately tracked assets · Shared Supabase inventory.";
     const reqBody=$("reqrows");
-    if(reqBody){reqBody.innerHTML=requestLoadError?'<tr><td colspan="7">Could not load requests: '+esc(requestLoadError)+'</td></tr>':requests.map(r=>'<tr><td><b>'+esc(r.item_name||"")+'</b><br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"")+' · '+esc(r.department||"")+'</small></td><td>'+esc(r.contact||"")+'</td><td>'+esc(r.purpose||"")+'<br><small>Checkout: '+esc(r.checkout_date||"—")+' · Return: '+esc(r.return_date||"—")+'</small></td><td>'+esc(r.submitted_at?new Date(r.submitted_at).toLocaleString():"—")+'</td><td><b>'+esc(r.status||"Pending")+'</b><br><small>'+esc(r.reference||"")+'</small></td><td>'+(String(r.status||"Pending").toLowerCase()==="pending" ? '<button class="btn btn-primary" data-approve-request="'+esc(r.id)+'">Approve</button>' : "—")+'</td></tr>').join("")||'<tr><td colspan="7">No requests have been submitted yet.</td></tr>';}
+    if(reqBody){reqBody.innerHTML=requestLoadError?'<tr><td colspan="7">Could not load requests: '+esc(requestLoadError)+'</td></tr>':requests.map(r=>{
+      const status=String(r.status||"Pending");
+      const actions=status==="Pending"
+        ? '<button class="link" data-approve-request="'+esc(r.id)+'">Approve</button> <button class="link" data-decline-request="'+esc(r.id)+'">Decline</button>'
+        : status==="Approved" ? '<button class="link" data-checkout-request="'+esc(r.id)+'">Record Checkout</button>' : "—";
+      return '<tr><td><b>'+esc(r.item_name||"")+'</b><br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"")+" · "+esc(r.department||"")+'</small></td><td>'+esc(r.contact||"")+'</td><td>'+esc(r.purpose||"")+'<br><small>Requested checkout: '+esc(r.checkout_date||"—")+" · Due: "+esc(r.return_date||"—")+'</small></td><td>'+esc(r.submitted_at?new Date(r.submitted_at).toLocaleString():"—")+'</td><td><b>'+esc(status)+'</b><br><small>'+esc(r.reference||"")+'</small></td><td>'+actions+'</td></tr>';
+    }).join("")||'<tr><td colspan="7">No requests have been submitted yet.</td></tr>';}
+    const checkoutBody=$("checkoutRows");
+    if(checkoutBody){
+      const records=requests.filter(r=>["Checked Out","Returned"].includes(String(r.status)));
+      checkoutBody.innerHTML=records.map(r=>{
+        const overdue=r.status==="Checked Out"&&r.return_date&&r.return_date<new Date().toISOString().slice(0,10);
+        const status=overdue?"Overdue":r.status;
+        const action=r.status==="Checked Out"
+          ? '<button class="link" data-return-request="'+esc(r.id)+'">Mark Returned</button>'
+          : '<small>Condition: '+esc(r.return_condition||"Not recorded")+'</small>'+(r.return_notes?'<small style="display:block">Notes: '+esc(r.return_notes)+'</small>':"");
+        return '<tr><td>'+esc(r.reference||"—")+'<br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.item_name||"")+'</td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"—")+' · '+esc(r.department||"—")+'</small></td><td>'+esc(r.checked_out_at?new Date(r.checked_out_at).toLocaleString():"—")+'<br><small>By: '+esc(r.checked_out_by||"—")+'</small></td><td>'+esc(r.return_date||"—")+'</td><td>'+esc(r.returned_at?new Date(r.returned_at).toLocaleString():"—")+'<br><small>Received: '+esc(r.received_by||"—")+'</small></td><td><b>'+esc(status)+'</b></td><td>'+action+'</td></tr>';
+      }).join("")||'<tr><td colspan="8">No checkout records yet. Use Direct Checkout or record checkout after approving a request.</td></tr>';
+    }
+    const directProduct=$("directProduct");
+    if(directProduct)directProduct.innerHTML=products.filter(p=>Number(p.quantity)>0&&p.borrowable).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+esc(p.sku)+' ('+Number(p.quantity)+' available)</option>').join("")||'<option value="">No borrowable items available</option>';
   }
   function categoryCode(category){
     const words=String(category||"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase().match(/[A-Z0-9]+/g)||[];
@@ -82,15 +113,63 @@
     return result;
   }
   async function approveRequest(id){
-    const request=requests.find(r=>String(r.id)===String(id));
-    if(!request)return;
-    if(String(request.status||"Pending").toLowerCase()!=="pending")return msg("This request is no longer pending.",true);
+    const request=requests.find(r=>String(r.id)===String(id));if(!request)return;
+    if(String(request.status||"Pending")!=="Pending")throw new Error("This request is no longer pending.");
     if(!confirm("Approve request "+(request.reference||"")+" for "+(request.item_name||"this item")+"?"))return;
     const {data,error}=await sb.from("inventory_requests").update({status:"Approved",approved_at:new Date().toISOString()}).eq("id",id).eq("status","Pending").select("id,status").maybeSingle();
-    if(error)return msg("Could not approve request: "+error.message,true);
-    if(!data)return msg("The request was not updated. Refresh the page and check its current status.",true);
-    await loadData();render();msg("Request approved successfully.");
+    if(error)throw new Error("Could not approve request: "+error.message);
+    if(!data)throw new Error("The request was not updated. Refresh and check its current status.");
+    await loadData();render();msg("Request approved. Record checkout when the item is handed over.");
   }
+  async function declineRequest(id){
+    const request=requests.find(r=>String(r.id)===String(id));if(!request)return;
+    if(!confirm("Decline request "+(request.reference||"")+" from "+(request.requester_name||"this borrower")+"?"))return;
+    const {data,error}=await sb.from("inventory_requests").update({status:"Declined"}).eq("id",id).eq("status","Pending").select("id").maybeSingle();
+    if(error)throw new Error("Could not decline request: "+error.message);
+    if(!data)throw new Error("This request is no longer pending.");
+    await loadData();render();msg("Request declined.");
+  }
+  async function checkoutApprovedRequest(id){
+    const {data,error}=await sb.rpc("record_inventory_checkout",{p_request_id:id});
+    if(error)throw new Error("Checkout could not be recorded: "+error.message);
+    await loadData();render();msg("Approved request checked out. Available quantity updated.");
+  }
+  async function returnCheckedOutItem(id){
+    const condition=prompt("Condition on return (New, Good, Fair, Damaged, or Missing parts):","Good");
+    if(condition===null)return;
+    const notes=prompt("Return notes (damage, missing accessories, or other details):","")??"";
+    const {error}=await sb.rpc("record_inventory_return",{p_request_id:id,p_return_condition:condition.trim(),p_return_notes:notes.trim()});
+    if(error)throw new Error("Return could not be recorded: "+error.message);
+    await loadData();render();msg("Return recorded. Item quantity and condition history updated.");
+  }
+  function openDirectCheckout(){
+    const form=$("directCheckoutForm");if(!form)return;
+    form.reset();const today=new Date().toISOString().slice(0,10);
+    $("directCheckoutDate").value=today;$("directDueDate").min=today;
+    $("directCheckoutModal").classList.add("open");
+  }
+  $("directCheckoutOpen").onclick=openDirectCheckout;
+  $("directCheckoutCancel").onclick=()=>$("directCheckoutModal").classList.remove("open");
+  $("directCheckoutForm").onsubmit=async e=>{
+    e.preventDefault();
+    const dueDate=$("directDueDate").value;
+    if(!dueDate||dueDate<$("directCheckoutDate").value)return msg("Due date must be on or after the checkout date.",true);
+    const {data,error}=await sb.rpc("record_inventory_checkout",{
+      p_product_id:$("directProduct").value,
+      p_borrower_name:$("directBorrower").value.trim(),
+      p_borrower_id:$("directBorrowerId").value.trim(),
+      p_department:$("directDepartment").value.trim(),
+      p_contact:$("directContact").value.trim(),
+      p_purpose:$("directPurpose").value.trim(),
+      p_due_date:dueDate,
+      p_notes:$("directNotes").value.trim()
+    });
+    if(error)return msg("Direct checkout failed: "+error.message,true);
+    $("directCheckoutModal").classList.remove("open");await loadData();render();
+    const record=Array.isArray(data)?data[0]:data;
+    msg("Checkout recorded. Reference: "+(record?.reference||"created")+".");
+  };
+
   async function deleteProduct(id){
     const p=products.find(x=>x.id===id);if(!p)return;
     if(!confirm("Permanently delete "+p.name+" ("+p.sku+") from inventory? This cannot be undone. Historical request and transaction records are not deleted."))return;
