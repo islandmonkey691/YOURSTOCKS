@@ -21,7 +21,7 @@
       sb.from("inventory_locations").select("name").order("name")
     ]);
     for(const r of [p,c,d,l])if(r.error)throw r.error;
-    products=p.data||[];categories=[...new Set(["Electronics","Equipment","Assets",...(c.data||[]).map(x=>x.name)])];departments=(d.data||[]).map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
+    products=p.data||[];categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies",...(c.data||[]).map(x=>x.name)])];departments=(d.data||[]).map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
   }
   async function start(){
     const {data:{user}}=await sb.auth.getUser();if(!user)return showLogin();
@@ -55,6 +55,8 @@
     if(/ELECTRONIC|COMPUTER/.test(joined))return "EL";
     if(joined==="EQUIPMENT")return "EQ";
     if(joined==="ASSET"||joined==="ASSETS")return "AST";
+    if(joined==="FURNITURE")return "FUR";
+    if(joined==="SUPPLY"||joined==="SUPPLIES")return "SUP";
     if(!words.length)return "MISC";
     return (words.length>1?words.map(w=>w[0]).join(""):words[0].slice(0,4)).slice(0,6);
   }
