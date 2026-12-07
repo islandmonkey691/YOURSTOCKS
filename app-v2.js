@@ -43,6 +43,7 @@
     $("low").innerHTML=products.filter(p=>Number(p.quantity)<=Number(p.reorder_level)).map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+state(p)+'</td></tr>').join("")||'<tr><td colspan="5">No low-stock items.</td></tr>';
     $("rows").innerHTML=products.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.category)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+state(p)+'</td><td><button class="link" data-qr="'+p.id+'">QR</button></td><td><button class="link" data-edit="'+p.id+'">Edit</button> <button class="link" data-delete="'+p.id+'" style="color:#ff7777">Delete</button></td></tr>').join("");
     document.querySelectorAll("[data-qr]").forEach(b=>b.onclick=()=>showQr(b.dataset.qr));
+    const printAllButton=$("printAllQr");if(printAllButton)printAllButton.onclick=printAllQrs;
     document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>edit(b.dataset.edit));
     document.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteProduct(b.dataset.delete));
     $("activity").innerHTML="<p>Shared inventory connected.</p>";
@@ -96,6 +97,27 @@
     if(!confirm("Permanently delete "+p.name+" ("+p.sku+") from inventory? This cannot be undone. Historical request and transaction records are not deleted."))return;
     try{const {error}=await sb.from("inventory_products").delete().eq("id",id);if(error)throw error;await loadData();render();alert("Item deleted from inventory.");}
     catch(err){alert("Could not delete item: "+err.message);}
+  }
+  function printAllQrs(){
+    if(!products.length)return msg("There are no inventory items to print.",true);
+    const printWindow=window.open("","_blank","width=900,height=700");
+    if(!printWindow)return msg("Please allow pop-ups to print QR labels.",true);
+    const temp=document.createElement("div");
+    temp.style.cssText="position:fixed;left:-10000px;top:0";
+    document.body.appendChild(temp);
+    const labels=products.map((p,index)=>{
+      const holder=document.createElement("div");temp.appendChild(holder);
+      const url=location.origin+location.pathname+"?item="+encodeURIComponent(p.sku);
+      new QRCode(holder,{text:url,width:220,height:220,correctLevel:QRCode.CorrectLevel.M});
+      const canvas=holder.querySelector("canvas");
+      const image=holder.querySelector("img");
+      const src=canvas?canvas.toDataURL("image/png"):(image?image.src:"");
+      return '<article class="label"><img class="qr" src="'+src+'" alt="QR code for '+esc(p.sku)+'"><div class="name">'+esc(p.name)+'</div><div class="sku">'+esc(p.sku)+'</div><div class="category">'+esc(p.category||"")+'</div></article>';
+    }).join("");
+    temp.remove();
+    printWindow.document.open();
+    printWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>YOURSTOCKS - All QR Labels</title><style>@page{size:letter portrait;margin:0.35in}*{box-sizing:border-box}body{font-family:Arial,sans-serif;margin:0;color:#111}.sheet{display:grid;grid-template-columns:repeat(3,1fr);gap:0.08in}.label{height:2.35in;border:1px dashed #999;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0.08in;overflow:hidden;break-inside:avoid;page-break-inside:avoid}.qr{width:1.35in;height:1.35in;object-fit:contain}.name{font-size:10pt;font-weight:700;line-height:1.15;margin-top:0.04in;max-width:100%;overflow-wrap:anywhere}.sku{font-size:9pt;font-weight:700;margin-top:0.025in}.category{font-size:7pt;color:#555;margin-top:0.02in}@media screen{body{padding:20px}.sheet{max-width:8in;margin:auto}}@media print{body{padding:0}}</style></head><body><main class="sheet">'+labels+'</main><script>window.onload=function(){setTimeout(function(){window.print()},350)};<\/script></body></html>');
+    printWindow.document.close();
   }
   function showQr(id){const p=products.find(x=>x.id===id);if(!p)return;$("qrname").textContent=p.name;$("qrsku").textContent=p.sku;$("qrcode").innerHTML="";const url=location.origin+location.pathname+"?item="+encodeURIComponent(p.sku);new QRCode($("qrcode"),{text:url,width:190,height:190});$("qrmodal").classList.add("open");}
   function edit(id){const p=products.find(x=>x.id===id);if(!p)return;$("productForm").reset();$("pid").value=p.id;$("formtitle").textContent="Edit Asset";$("name").value=p.name;$("sku").value=p.sku;$("category").value=p.category;$("department").value=p.department||"";$("location").value=p.location;$("qty").value=p.quantity;$("reorder").value=p.reorder_level;$("cost").value=p.unit_cost;$("condition").value=p.condition;$("description").value=p.description||"";$("borrowable").checked=p.borrowable;$("serialNumber").value=p.serial_number||"";$("bulkCount").value=1;$("bulkCount").disabled=true;$("modal").classList.add("open");}
