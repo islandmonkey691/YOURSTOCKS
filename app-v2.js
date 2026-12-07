@@ -36,9 +36,10 @@
     $("value").textContent=new Intl.NumberFormat(undefined,{style:"currency",currency:"USD"}).format(products.reduce((a,p)=>a+Number(p.unit_cost||0)*Number(p.quantity||0),0));
     $("in").textContent="—";$("out").textContent="—";
     $("low").innerHTML=products.filter(p=>Number(p.quantity)<=Number(p.reorder_level)).map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+state(p)+'</td></tr>').join("")||'<tr><td colspan="5">No low-stock items.</td></tr>';
-    $("rows").innerHTML=products.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.category)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+state(p)+'</td><td><button class="link" data-qr="'+p.id+'">QR</button></td><td><button class="link" data-edit="'+p.id+'">Edit</button></td></tr>').join("");
+    $("rows").innerHTML=products.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.category)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+state(p)+'</td><td><button class="link" data-qr="'+p.id+'">QR</button></td><td><button class="link" data-edit="'+p.id+'">Edit</button> <button class="link" data-delete="'+p.id+'" style="color:#ff7777">Delete</button></td></tr>').join("");
     document.querySelectorAll("[data-qr]").forEach(b=>b.onclick=()=>showQr(b.dataset.qr));
     document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>edit(b.dataset.edit));
+    document.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteProduct(b.dataset.delete));
     $("activity").innerHTML="<p>Shared inventory connected.</p>";
     $("cats").innerHTML=categories.map(c=>'<div class="catline"><span>'+esc(c)+'</span><b>'+products.filter(p=>p.category===c).length+' assets</b></div>').join("");
     $("overview").innerHTML='<p>'+products.length+' separate asset records in the shared database.</p>';
@@ -73,6 +74,12 @@
     while(result.length<count){if(!used.has(candidate)){result.push(prefix+String(candidate).padStart(3,"0"));used.add(candidate);}candidate++;}
     return result;
   }
+  async function deleteProduct(id){
+    const p=products.find(x=>x.id===id);if(!p)return;
+    if(!confirm("Permanently delete "+p.name+" ("+p.sku+") from inventory? This cannot be undone. Historical request and transaction records are not deleted."))return;
+    try{const {error}=await sb.from("inventory_products").delete().eq("id",id);if(error)throw error;await loadData();render();alert("Item deleted from inventory.");}
+    catch(err){alert("Could not delete item: "+err.message);}
+  }
   function showQr(id){const p=products.find(x=>x.id===id);if(!p)return;$("qrname").textContent=p.name;$("qrsku").textContent=p.sku;$("qrcode").innerHTML="";const url=location.origin+location.pathname+"?item="+encodeURIComponent(p.sku);new QRCode($("qrcode"),{text:url,width:190,height:190});$("qrmodal").classList.add("open");}
   function edit(id){const p=products.find(x=>x.id===id);if(!p)return;$("productForm").reset();$("pid").value=p.id;$("formtitle").textContent="Edit Asset";$("name").value=p.name;$("sku").value=p.sku;$("category").value=p.category;$("department").value=p.department||"";$("location").value=p.location;$("qty").value=p.quantity;$("reorder").value=p.reorder_level;$("cost").value=p.unit_cost;$("condition").value=p.condition;$("description").value=p.description||"";$("borrowable").checked=p.borrowable;$("serialNumber").value=p.serial_number||"";$("bulkCount").value=1;$("bulkCount").disabled=true;$("modal").classList.add("open");}
   function openAdd(){ $("productForm").reset();$("pid").value="";$("formtitle").textContent="Add Assets";$("sku").value="Auto-generated";$("bulkCount").disabled=false;$("bulkCount").value=1;$("serialNumber").value="";$("modal").classList.add("open");}
@@ -98,9 +105,25 @@
   $("export").onclick=()=>{const head=["Name","SKU","Serial Number","Category","Department","Location","Quantity","Condition","Description"];const rows=products.map(p=>[p.name,p.sku,p.serial_number,p.category,p.department,p.location,p.quantity,p.condition,p.description]);const csv=[head,...rows].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="yourstocks-assets.csv";a.click();URL.revokeObjectURL(a.href);};
   async function publicView(skuValue){
     document.body.innerHTML='<main style="max-width:680px;margin:30px auto;padding:20px;color:#edf3ff;font:16px system-ui"><h1>YOURSTOCKS · PUBLIC ITEM LOOKUP</h1><p>Loading item details…</p></main>';
-    const {data:p,error}=await sb.from("inventory_products").select("name,sku,serial_number,category,department,location,quantity,condition,description,borrowable").eq("sku",skuValue).eq("public_visible",true).maybeSingle();
+    const {data:p,error}=await sb.from("inventory_products").select("id,name,sku,serial_number,category,department,location,quantity,condition,description,borrowable").eq("sku",skuValue).eq("public_visible",true).maybeSingle();
     const main=document.querySelector("main");if(error||!p){main.innerHTML="<h1>Item not found</h1><p>Check the QR code or contact the inventory administrator.</p>";return;}
-    main.innerHTML='<section style="background:#101b2c;border:1px solid #24344b;border-radius:15px;padding:22px"><h1>'+esc(p.name)+'</h1><p>'+esc(p.description||"No description provided.")+'</p><p><b>SKU:</b> '+esc(p.sku)+'</p><p><b>Serial Number:</b> '+esc(p.serial_number||"Not recorded")+'</p><p><b>Category:</b> '+esc(p.category)+'</p><p><b>Department:</b> '+esc(p.department)+'</p><p><b>Location:</b> '+esc(p.location)+'</p><p><b>Condition:</b> '+esc(p.condition)+'</p><p><b>Status:</b> '+(Number(p.quantity)>0?"Available":"Not available for sign-out")+'</p><p>YOURSTOCKS · Office Item & Equipment Tracking</p></section>';
+    const available=Number(p.quantity)>0;
+    main.innerHTML='<section style="background:#101b2c;border:1px solid #24344b;border-radius:15px;padding:22px"><h1>'+esc(p.name)+'</h1><p>'+esc(p.description||"No description provided.")+'</p><p><b>SKU:</b> '+esc(p.sku)+'</p><p><b>Serial Number:</b> '+esc(p.serial_number||"Not recorded")+'</p><p><b>Category:</b> '+esc(p.category)+'</p><p><b>Department:</b> '+esc(p.department)+'</p><p><b>Location:</b> '+esc(p.location)+'</p><p><b>Condition:</b> '+esc(p.condition)+'</p><p><b>Status:</b> '+(available?"Available":"Currently borrowed or unavailable")+'</p>'+(p.borrowable?'<button id="requestButton" style="background:#4f8cff;color:white;border:0;border-radius:9px;padding:13px 20px;font-weight:700;cursor:pointer">Request This Item</button><div id="requestArea" style="margin-top:18px"></div>':'<p>Borrowing requests are not enabled for this item.</p>')+'<p style="margin-top:24px">YOURSTOCKS · Office Item & Equipment Tracking</p></section>';
+    if(p.borrowable){
+      $("requestButton").onclick=()=>{
+        $("requestArea").innerHTML='<form id="publicRequestForm" style="display:grid;gap:10px"><h2>Item Request</h2><label>Full name<input name="requester_name" required style="display:block;width:100%;padding:10px;box-sizing:border-box"></label><label>Student / Staff ID<input name="requester_id" required style="display:block;width:100%;padding:10px;box-sizing:border-box"></label><label>Department<input name="department" required value="'+esc(p.department||"")+'" style="display:block;width:100%;padding:10px;box-sizing:border-box"></label><label>Email or phone<input name="contact" required style="display:block;width:100%;padding:10px;box-sizing:border-box"></label><label>Purpose<textarea name="purpose" required rows="3" style="display:block;width:100%;padding:10px;box-sizing:border-box"></textarea></label><label>Checkout date<input name="checkout_date" type="date" required min="'+new Date().toISOString().slice(0,10)+'" value="'+new Date().toISOString().slice(0,10)+'" style="display:block;width:100%;padding:10px;box-sizing:border-box"></label><label>Expected return date<input name="return_date" type="date" required min="'+new Date().toISOString().slice(0,10)+'" style="display:block;width:100%;padding:10px;box-sizing:border-box"></label><label>Additional notes<textarea name="notes" rows="2" style="display:block;width:100%;padding:10px;box-sizing:border-box"></textarea></label><button type="submit" style="background:#4f8cff;color:white;border:0;border-radius:9px;padding:12px;font-weight:700">Submit Request</button><p id="requestMessage" role="status"></p></form>';
+        const form=$("publicRequestForm");
+        form.onsubmit=async e=>{
+          e.preventDefault();const data=Object.fromEntries(new FormData(form).entries());
+          if(data.return_date<data.checkout_date){$("requestMessage").textContent="Return date must be on or after the checkout date.";return;}
+          const reference="REQ-"+Date.now().toString(36).toUpperCase()+"-"+Math.random().toString(36).slice(2,6).toUpperCase();
+          const payload={reference,product_id:p.id,sku:p.sku,item_name:p.name,requester_name:data.requester_name.trim(),requester_id:data.requester_id.trim(),department:data.department.trim(),contact:data.contact.trim(),purpose:data.purpose.trim(),checkout_date:data.checkout_date,return_date:data.return_date,notes:(data.notes||"").trim(),status:"Pending"};
+          const {error:submitError}=await sb.from("inventory_requests").insert(payload);
+          if(submitError){$("requestMessage").textContent="Request could not be submitted: "+submitError.message;return;}
+          form.innerHTML='<h2>Request submitted</h2><p>Your request reference is <b>'+esc(reference)+'</b>. Student Life staff will review it.</p>';
+        };
+      };
+    }
   }
   const item=new URLSearchParams(location.search).get("item");
   if(item){publicView(item);return;}
