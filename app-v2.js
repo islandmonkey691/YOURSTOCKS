@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const state = p => Number(p.quantity) < 1 ? "Unavailable" : "Available";
-  let products = [], categories = [], departments = [], locations = [], requests = [], profile = null;
+  let products = [], categories = [], departments = [], locations = [], requests = [], requestLoadError = "", profile = null;
   const msg = (s, bad=false) => { const el=$("loginError"); if(el){el.textContent=s;el.style.color=bad?"#ff8f8f":"#69dca8";} };
   function showLogin(){
     $("loginGate").style.display="grid"; $("appShell").style.display="none";
@@ -22,7 +22,7 @@
       sb.from("inventory_requests").select("*").order("submitted_at",{ascending:false})
     ]);
     for(const r of [p,c,d,l,q])if(r.error)throw r.error;
-    products=p.data||[];requests=q.data||[];categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies","Vehicles","Tools","Office Supplies","Appliances",...(c.data||[]).map(x=>x.name)])];departments=(d.data||[]).map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
+    products=p.data||[];requests=q.data||[];requestLoadError=q.error?.message||"";categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies","Vehicles","Tools","Office Supplies","Appliances",...(c.data||[]).map(x=>x.name)])];departments=(d.data||[]).map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
   }
   async function start(){
     const {data:{user}}=await sb.auth.getUser();if(!user)return showLogin();
@@ -51,7 +51,7 @@
     $("loclist").innerHTML=locations.map(x=>'<div class="catline">'+esc(x)+'</div>').join("");
     $("summary").textContent=products.length+" separately tracked assets · Shared Supabase inventory.";
     const reqBody=$("reqrows");
-    if(reqBody){reqBody.innerHTML=requests.map(r=>'<tr><td><b>'+esc(r.item_name||"")+'</b><br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"")+' · '+esc(r.department||"")+'</small></td><td>'+esc(r.contact||"")+'</td><td>'+esc(r.purpose||"")+'<br><small>Checkout: '+esc(r.checkout_date||"—")+' · Return: '+esc(r.return_date||"—")+'</small></td><td>'+esc(r.submitted_at?new Date(r.submitted_at).toLocaleString():"—")+'</td><td><b>'+esc(r.status||"Pending")+'</b><br><small>'+esc(r.reference||"")+'</small></td><td>'+esc(r.notes||"—")+'</td></tr>').join("")||'<tr><td colspan="7">No requests have been submitted yet.</td></tr>';}
+    if(reqBody){reqBody.innerHTML=requestLoadError?'<tr><td colspan="7">Could not load requests: '+esc(requestLoadError)+'</td></tr>':requests.map(r=>'<tr><td><b>'+esc(r.item_name||"")+'</b><br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"")+' · '+esc(r.department||"")+'</small></td><td>'+esc(r.contact||"")+'</td><td>'+esc(r.purpose||"")+'<br><small>Checkout: '+esc(r.checkout_date||"—")+' · Return: '+esc(r.return_date||"—")+'</small></td><td>'+esc(r.submitted_at?new Date(r.submitted_at).toLocaleString():"—")+'</td><td><b>'+esc(r.status||"Pending")+'</b><br><small>'+esc(r.reference||"")+'</small></td><td>'+esc(r.notes||"—")+'</td></tr>').join("")||'<tr><td colspan="7">No requests have been submitted yet.</td></tr>';}
   }
   function categoryCode(category){
     const words=String(category||"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase().match(/[A-Z0-9]+/g)||[];
