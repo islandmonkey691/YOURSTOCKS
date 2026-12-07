@@ -24,6 +24,10 @@
     for(const r of [p,c,d,l,q])if(r.error)throw r.error;
     products=p.data||[];requests=q.data||[];requestLoadError=q.error?.message||"";categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies","Vehicles","Tools","Office Supplies","Appliances",...(c.data||[]).map(x=>x.name)])];departments=(d.data||[]).map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
   }
+  document.addEventListener("click",e=>{
+    const approve=e.target.closest("[data-approve-request]");
+    if(approve){e.preventDefault();approve.disabled=true;approveRequest(approve.dataset.approveRequest).catch(err=>msg("Approval failed: "+err.message,true)).finally(()=>{approve.disabled=false;});}
+  });
   async function start(){
     const {data:{user}}=await sb.auth.getUser();if(!user)return showLogin();
     const {data,error}=await sb.from("inventory_profiles").select("role,email").eq("user_id",user.id).maybeSingle();
@@ -51,7 +55,7 @@
     $("loclist").innerHTML=locations.map(x=>'<div class="catline">'+esc(x)+'</div>').join("");
     $("summary").textContent=products.length+" separately tracked assets · Shared Supabase inventory.";
     const reqBody=$("reqrows");
-    if(reqBody){reqBody.innerHTML=requestLoadError?'<tr><td colspan="7">Could not load requests: '+esc(requestLoadError)+'</td></tr>':requests.map(r=>'<tr><td><b>'+esc(r.item_name||"")+'</b><br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"")+' · '+esc(r.department||"")+'</small></td><td>'+esc(r.contact||"")+'</td><td>'+esc(r.purpose||"")+'<br><small>Checkout: '+esc(r.checkout_date||"—")+' · Return: '+esc(r.return_date||"—")+'</small></td><td>'+esc(r.submitted_at?new Date(r.submitted_at).toLocaleString():"—")+'</td><td><b>'+esc(r.status||"Pending")+'</b><br><small>'+esc(r.reference||"")+'</small></td><td>'+esc(r.notes||"—")+'</td></tr>').join("")||'<tr><td colspan="7">No requests have been submitted yet.</td></tr>';}
+    if(reqBody){reqBody.innerHTML=requestLoadError?'<tr><td colspan="7">Could not load requests: '+esc(requestLoadError)+'</td></tr>':requests.map(r=>'<tr><td><b>'+esc(r.item_name||"")+'</b><br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"")+' · '+esc(r.department||"")+'</small></td><td>'+esc(r.contact||"")+'</td><td>'+esc(r.purpose||"")+'<br><small>Checkout: '+esc(r.checkout_date||"—")+' · Return: '+esc(r.return_date||"—")+'</small></td><td>'+esc(r.submitted_at?new Date(r.submitted_at).toLocaleString():"—")+'</td><td><b>'+esc(r.status||"Pending")+'</b><br><small>'+esc(r.reference||"")+'</small></td><td>'+(String(r.status||"Pending").toLowerCase()==="pending" ? '<button class="btn btn-primary" data-approve-request="'+esc(r.id)+'">Approve</button>' : "—")+'</td></tr>').join("")||'<tr><td colspan="7">No requests have been submitted yet.</td></tr>';}
   }
   function categoryCode(category){
     const words=String(category||"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase().match(/[A-Z0-9]+/g)||[];
@@ -76,6 +80,16 @@
     const result=[];let candidate=1;
     while(result.length<count){if(!used.has(candidate)){result.push(prefix+String(candidate).padStart(3,"0"));used.add(candidate);}candidate++;}
     return result;
+  }
+  async function approveRequest(id){
+    const request=requests.find(r=>String(r.id)===String(id));
+    if(!request)return;
+    if(String(request.status||"Pending").toLowerCase()!=="pending")return msg("This request is no longer pending.",true);
+    if(!confirm("Approve request "+(request.reference||"")+" for "+(request.item_name||"this item")+"?"))return;
+    const {data,error}=await sb.from("inventory_requests").update({status:"Approved",approved_at:new Date().toISOString()}).eq("id",id).eq("status","Pending").select("id,status").maybeSingle();
+    if(error)return msg("Could not approve request: "+error.message,true);
+    if(!data)return msg("The request was not updated. Refresh the page and check its current status.",true);
+    await loadData();render();msg("Request approved successfully.");
   }
   async function deleteProduct(id){
     const p=products.find(x=>x.id===id);if(!p)return;
