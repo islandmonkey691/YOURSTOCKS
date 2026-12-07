@@ -49,7 +49,22 @@
     $("loclist").innerHTML=locations.map(x=>'<div class="catline">'+esc(x)+'</div>').join("");
     $("summary").textContent=products.length+" separately tracked assets · Shared Supabase inventory.";
   }
-  function sku(){return "YS-"+crypto.randomUUID().replace(/-/g,"").slice(0,10).toUpperCase();}
+  function categoryCode(category){
+    const words=String(category||"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase().match(/[A-Z0-9]+/g)||[];
+    const joined=words.join(" ");
+    if(/ELECTRONIC|COMPUTER/.test(joined))return "COMP";
+    if(!words.length)return "MISC";
+    return (words.length>1?words.map(w=>w[0]).join(""):words[0].slice(0,4)).slice(0,6);
+  }
+  async function nextSkus(category,count){
+    const code=categoryCode(category),prefix="SL-"+code+"-";
+    const {data,error}=await sb.from("inventory_products").select("sku").eq("category",category).like("sku",prefix+"%");
+    if(error)throw error;
+    const used=new Set((data||[]).map(x=>Number(String(x.sku).slice(prefix.length))).filter(n=>Number.isSafeInteger(n)&&n>0));
+    const result=[];let candidate=1;
+    while(result.length<count){if(!used.has(candidate)){result.push(prefix+String(candidate).padStart(3,"0"));used.add(candidate);}candidate++;}
+    return result;
+  }
   function showQr(id){const p=products.find(x=>x.id===id);if(!p)return;$("qrname").textContent=p.name;$("qrsku").textContent=p.sku;$("qrcode").innerHTML="";const url=location.origin+location.pathname+"?item="+encodeURIComponent(p.sku);new QRCode($("qrcode"),{text:url,width:190,height:190});$("qrmodal").classList.add("open");}
   function edit(id){const p=products.find(x=>x.id===id);if(!p)return;$("productForm").reset();$("pid").value=p.id;$("formtitle").textContent="Edit Asset";$("name").value=p.name;$("sku").value=p.sku;$("category").value=p.category;$("department").value=p.department||"";$("location").value=p.location;$("qty").value=p.quantity;$("reorder").value=p.reorder_level;$("cost").value=p.unit_cost;$("condition").value=p.condition;$("description").value=p.description||"";$("borrowable").checked=p.borrowable;$("serialNumber").value=p.serial_number||"";$("bulkCount").value=1;$("bulkCount").disabled=true;$("modal").classList.add("open");}
   function openAdd(){ $("productForm").reset();$("pid").value="";$("formtitle").textContent="Add Assets";$("sku").value="Auto-generated";$("bulkCount").disabled=false;$("bulkCount").value=1;$("serialNumber").value="";$("modal").classList.add("open");}
@@ -62,7 +77,7 @@
       if(id){
         const {error}=await sb.from("inventory_products").update({...base,serial_number:$("serialNumber").value.trim(),sku:$("sku").value.trim()}).eq("id",id);if(error)throw error;
       }else{
-        const rows=Array.from({length:count},(_,i)=>({...base,sku:sku(),serial_number:count===1?$("serialNumber").value.trim():"",quantity:1,name:count===1?name:name+" #"+String(i+1).padStart(2,"0")}));
+        const skus=await nextSkus(category,count);const rows=Array.from({length:count},(_,i)=>({...base,sku:skus[i],serial_number:count===1?$("serialNumber").value.trim():"",quantity:1,name:count===1?name:name+" #"+String(i+1).padStart(2,"0")}));
         const {error}=await sb.from("inventory_products").insert(rows);if(error)throw error;
       }
       for(const [table,value] of [["inventory_categories",category],["inventory_departments",department],["inventory_locations",locationName]])if(value){const {error}=await sb.from(table).upsert({name:value},{onConflict:"name"});if(error)console.warn(error.message);}
