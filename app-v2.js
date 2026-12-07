@@ -52,7 +52,7 @@
   function categoryCode(category){
     const words=String(category||"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase().match(/[A-Z0-9]+/g)||[];
     const joined=words.join(" ");
-    if(/ELECTRONIC|COMPUTER/.test(joined))return "COMP";
+    if(/ELECTRONIC|COMPUTER/.test(joined))return "EL";
     if(!words.length)return "MISC";
     return (words.length>1?words.map(w=>w[0]).join(""):words[0].slice(0,4)).slice(0,6);
   }
