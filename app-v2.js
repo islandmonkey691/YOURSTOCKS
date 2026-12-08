@@ -186,15 +186,17 @@
         ...departments.filter(Boolean),
         ...products.map(p=>p.department||"Unassigned")
       ])].sort((x,y)=>String(x).localeCompare(String(y)));
-      const categoryNames=[...new Set([...categories.filter(Boolean),...products.map(p=>p.category||"Uncategorized")])].sort((x,y)=>String(x).localeCompare(String(y)));
       groupedRoot.innerHTML=deptNames.map(dept=>{
         const deptProducts=products.filter(p=>(p.department||"Unassigned")===dept);
+        if(!deptProducts.length) return "";
+        const categoryNames=[...new Set(deptProducts.map(p=>p.category||"Uncategorized"))].sort((x,y)=>String(x).localeCompare(String(y)));
         const categorySections=categoryNames.map(category=>{
           const items=deptProducts.filter(p=>(p.category||"Uncategorized")===category).sort((x,y)=>String(x.sku||x.name).localeCompare(String(y.sku||y.name)));
+          if(!items.length) return "";
           const availableCount=items.filter(p=>state(p)==="Available").length;
           const repairCount=items.filter(p=>state(p)==="Under Technical Repair").length;
           const unavailableCount=items.filter(p=>state(p)==="Unavailable").length;
-          return '<section class="panel" style="margin:12px 0;background:rgba(148,163,184,.045)"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h3 style="margin:0">'+esc(category)+'</h3><div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center"><span class="muted">'+items.length+' items</span>'+statusBadge('Available: '+availableCount)+statusBadge('Under Repair: '+repairCount)+statusBadge('Unavailable: '+unavailableCount)+'</div></div>'+(items.length?'<div class="tablewrap"><table><thead><tr><th>Item / SKU</th><th>Location</th><th>Quantity</th><th>Condition</th><th>Availability</th></tr></thead><tbody>'+items.map(p=>'<tr><td><b>'+esc(p.name)+'</b><br><small>'+esc(p.sku)+'</small></td><td>'+esc(p.location||"—")+'</td><td>'+Number(p.quantity||0)+'</td><td>'+esc(p.condition||"—")+'</td><td>'+statusBadge(state(p))+(p.maintenance_note&&p.maintenance_status==="Under Technical Repair"?'<br><small>'+esc(p.maintenance_note)+'</small>':'')+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted" style="margin:12px 0 0">No items in this category for this department yet.</p>')+'</section>';
+          return '<details class="panel" style="margin:10px 0;padding:0;overflow:hidden;background:rgba(148,163,184,.045)"><summary style="cursor:pointer;list-style:none;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span style="font-weight:700">▸ '+esc(category)+' <small class="muted" style="font-weight:400">('+items.length+' items)</small></span><span style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">'+statusBadge('Available: '+availableCount)+statusBadge('Under Repair: '+repairCount)+statusBadge('Unavailable: '+unavailableCount)+'</span></summary><div class="tablewrap" style="padding:0 12px 12px"><table><thead><tr><th>Item / SKU</th><th>Location</th><th>Quantity</th><th>Condition</th><th>Availability</th></tr></thead><tbody>'+items.map(p=>'<tr><td><b>'+esc(p.name)+'</b><br><small>'+esc(p.sku)+'</small></td><td>'+esc(p.location||"—")+'</td><td>'+Number(p.quantity||0)+'</td><td>'+esc(p.condition||"—")+'</td><td>'+statusBadge(state(p))+(p.maintenance_note&&p.maintenance_status==="Under Technical Repair"?'<br><small>'+esc(p.maintenance_note)+'</small>':'')+'</td></tr>').join("")+'</tbody></table></div></details>';
         }).join("");
         return '<section class="panel" style="margin:14px 0"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">'+esc(dept)+'</h2><span class="muted">'+deptProducts.length+' total item records</span></div>'+categorySections+'</section>';
       }).join("")||'<p class="muted">No departments or inventory items have been added yet.</p>';
