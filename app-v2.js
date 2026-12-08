@@ -196,7 +196,7 @@
         const status=String(r.status||"Pending");
         const actions=profile.role==="staff"?"View only":status==="Pending"
           ? '<button class="link" data-damage-status="Under Review" data-report-id="'+esc(r.id)+'">Start Review</button> <button class="link" data-damage-status="Resolved" data-report-id="'+esc(r.id)+'">Resolve</button> <button class="link" data-damage-status="Item Unusable" data-report-id="'+esc(r.id)+'">Mark Unusable</button>'
-          : status==="Under Review" ? '<button class="link" data-damage-status="Resolved" data-report-id="'+esc(r.id)+'">Resolve</button> <button class="link" data-damage-status="Item Unusable" data-report-id="'+esc(r.id)+'">Mark Unusable</button>' : esc(r.reviewed_by||"Reviewed");
+          : status==="Under Review" ? '<button class="link" data-damage-status="Resolved" data-report-id="'+esc(r.id)+'">Resolve</button> <button class="link" data-damage-status="Item Unusable" data-report-id="'+esc(r.id)+'">Mark Unusable</button>' : status==="Item Unusable" ? '<button class="link" data-damage-status="Resolved" data-report-id="'+esc(r.id)+'">Mark Repaired</button>' : esc(r.reviewed_by||"Reviewed");
         return '<tr><td><b>'+esc(r.reference)+'</b><br><small>'+esc(r.submitted_at?new Date(r.submitted_at).toLocaleString():"—")+'</small></td><td><b>'+esc(r.item_name)+'</b><br><small>'+esc(r.sku)+'</small></td><td>'+esc(r.department)+'<br><small>'+esc(r.location)+'</small></td><td>'+esc(r.issue_type)+'<br><small>'+esc(r.severity)+'</small></td><td>'+esc(r.reporter_name)+'<br><small>'+esc(r.reporter_id||"—")+" · "+esc(r.contact)+'</small></td><td>'+esc(r.description)+'</td><td><b>'+esc(status)+'</b>'+(r.resolution_notes?'<br><small>'+esc(r.resolution_notes)+'</small>':"")+'</td><td>'+actions+'</td></tr>';
       }).join("")||'<tr><td colspan="8">No damage reports have been submitted.</td></tr>';
     }
@@ -329,7 +329,7 @@
   }
   async function updateDamageReport(id,nextStatus){
     const report=damageReports.find(r=>String(r.id)===String(id));if(!report)return;
-    const note=nextStatus==="Under Review"?"":(prompt("Add resolution or follow-up notes (optional):",report.resolution_notes||"")??null);
+    const note=nextStatus==="Under Review"?"":(prompt(nextStatus==="Resolved"&&report.status==="Item Unusable"?"Add repair details (what was fixed and when):":"Add resolution or follow-up notes (optional):",report.resolution_notes||"")??null);
     if(note===null)return;
     const patch={status:nextStatus,reviewed_by:profile.email||"YOURSTOCKS staff",reviewed_at:new Date().toISOString(),resolution_notes:note.trim()};
     const {data,error}=await sb.from("inventory_damage_reports").update(patch).eq("id",id).select("id,status").maybeSingle();
