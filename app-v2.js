@@ -324,8 +324,8 @@
   };
   async function chooseDepartmentForSetup(){
     if(profile.role==="department_admin")return profile.department_id;
-    const choices=departmentRecords.map((d,i)=>(i+1)+". "+d.name).join("\\n");
-    const answer=prompt("Enter the number for the department:\\n"+choices,"1");
+    const choices=departmentRecords.map((d,i)=>(i+1)+". "+d.name).join("\n");
+    const answer=prompt("Enter the number for the department:\n"+choices,"1");
     if(answer===null)return null;
     const selected=departmentRecords[Number(answer)-1];
     if(!selected){alert("Choose a valid department number.");return null;}
