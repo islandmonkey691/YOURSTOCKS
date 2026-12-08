@@ -230,6 +230,14 @@
   $("exportReportCsv").onclick=reportCsv;
   $("printInventoryReport").onclick=printInventoryReport;
   function render(){
+    $("shortcutProducts").textContent=products.length;
+    $("shortcutCategories").textContent=new Set(products.map(p=>p.category).filter(Boolean)).size;
+    $("shortcutLocations").textContent=new Set(products.map(p=>p.location).filter(Boolean)).size;
+    $("shortcutStockIn").textContent=stockMovements.filter(t=>t.movement_type==="stock_in").reduce((n,t)=>n+Number(t.quantity||0),0);
+    $("shortcutStockOut").textContent=stockMovements.filter(t=>t.movement_type==="stock_out").reduce((n,t)=>n+Number(t.quantity||0),0);
+    $("shortcutRequests").textContent=requests.filter(r=>String(r.status||"Pending")==="Pending").length;
+    $("shortcutCheckouts").textContent=requests.filter(r=>String(r.status)==="Checked Out").length;
+    $("shortcutDamage").textContent=damageReports.filter(r=>String(r.status||"Pending")!=="Resolved").length;
     $("total").textContent=products.length;
     $("value").textContent=new Intl.NumberFormat(undefined,{style:"currency",currency:"USD"}).format(products.reduce((a,p)=>a+Number(p.unit_cost||0)*Number(p.quantity||0),0));
     $("in").textContent=stockMovements.filter(t=>t.movement_type==="stock_in").reduce((n,t)=>n+Number(t.quantity||0),0);$("out").textContent=stockMovements.filter(t=>t.movement_type==="stock_out").reduce((n,t)=>n+Number(t.quantity||0),0);
@@ -652,7 +660,7 @@
   };
   $("logout").onclick=async()=>{await sb.auth.signOut();location.reload();};
   function closeMobileMenu(){$("side").classList.remove("open");document.body.classList.remove("mobile-menu-open");$("menu").setAttribute("aria-expanded","false");}
-  document.querySelectorAll("[data-page]").forEach(b=>b.onclick=async()=>{document.querySelectorAll(".page").forEach(x=>x.classList.toggle("show",x.id===b.dataset.page));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));$("crumb").textContent=b.dataset.page[0].toUpperCase()+b.dataset.page.slice(1);closeMobileMenu();if(["users","departments"].includes(b.dataset.page)&&profile.role!=="staff"){try{await loadAdminManagement();}catch(err){alert(err.message);}}});
+  document.querySelectorAll("[data-page]").forEach(b=>b.onclick=async()=>{const page=b.dataset.page;document.querySelectorAll(".page").forEach(x=>x.classList.toggle("show",x.id===page));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===page));$("crumb").textContent=page==="locations"?"Warehouses":page==="damageReports"?"Damage Reports":page.replace(/([A-Z])/g," $1").replace(/^./,c=>c.toUpperCase());closeMobileMenu();if(["users","departments"].includes(page)&&profile.role!=="staff"){try{await loadAdminManagement();}catch(err){alert(err.message);}}});
   $("menu").setAttribute("aria-label","Open navigation menu");$("menu").setAttribute("aria-expanded","false");
   $("menu").onclick=()=>{const open=!$("side").classList.contains("open");$("side").classList.toggle("open",open);document.body.classList.toggle("mobile-menu-open",open);$("menu").setAttribute("aria-expanded",String(open));};
   document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMobileMenu();});
