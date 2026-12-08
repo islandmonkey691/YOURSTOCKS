@@ -238,6 +238,35 @@
     $("shortcutRequests").textContent=requests.filter(r=>String(r.status||"Pending")==="Pending").length;
     $("shortcutCheckouts").textContent=requests.filter(r=>String(r.status)==="Checked Out").length;
     $("shortcutDamage").textContent=damageReports.filter(r=>String(r.status||"Pending")!=="Resolved").length;
+    // Category dashboard: current on-hand units plus active checked-out units.
+    const checkedOut=requests.filter(r=>String(r.status)==="Checked Out");
+    const categoryStats=new Map();
+    const getCategoryStat=name=>{const key=name||"Uncategorized";if(!categoryStats.has(key))categoryStats.set(key,{available:0,repair:0,borrowed:0,unavailableRecords:0,total:0});return categoryStats.get(key);};
+    let availableUnits=0,repairUnits=0,borrowedUnits=checkedOut.length,unavailableRecords=0;
+    products.forEach(p=>{
+      const s=getCategoryStat(p.category);
+      const qty=Math.max(0,Number(p.quantity)||0);
+      const repairing=p.maintenance_status==="Under Technical Repair"||String(p.condition||"").toLowerCase()==="damaged";
+      if(qty===0){s.unavailableRecords++;unavailableRecords++;}
+      else if(repairing){s.repair+=qty;repairUnits+=qty;}
+      else{s.available+=qty;availableUnits+=qty;}
+    });
+    checkedOut.forEach(r=>{
+      const product=products.find(p=>String(p.id)===String(r.product_id)||String(p.sku)===String(r.sku));
+      getCategoryStat(product?.category||"Uncategorized").borrowed++;
+    });
+    const chartRows=[...categoryStats.entries()].map(([name,s])=>{s.total=s.available+s.repair+s.borrowed;return {name,...s};}).sort((x,y)=>y.total-x.total||x.name.localeCompare(y.name));
+    const trackedUnits=availableUnits+repairUnits+borrowedUnits;
+    $("categoryStatusSummary").innerHTML=[["Total tracked units",trackedUnits],["Available",availableUnits],["Damaged / Repair",repairUnits],["Borrowed / In Use",borrowedUnits],["Unavailable records",unavailableRecords]].map(([label,value])=>'<div class="category-summary-tile"><small>'+label+'</small><strong>'+Number(value).toLocaleString()+'</strong></div>').join("");
+    const chartRoot=$("categoryStatusChart");
+    if(chartRoot){
+      const maxTotal=Math.max(1,...chartRows.map(r=>r.total));
+      chartRoot.innerHTML=chartRows.length?chartRows.map(r=>{
+        const scale=value=>(value/maxTotal*100).toFixed(2)+"%";
+        return '<div class="category-bar-row"><div class="category-bar-name">'+esc(r.name)+'</div><div class="category-bar-track" title="Available: '+r.available+' · Damaged / Repair: '+r.repair+' · Borrowed / In Use: '+r.borrowed+'"><span class="category-bar-segment available" style="width:'+scale(r.available)+'"></span><span class="category-bar-segment repair" style="width:'+scale(r.repair)+'"></span><span class="category-bar-segment borrowed" style="width:'+scale(r.borrowed)+'"></span></div><div class="category-bar-total">'+r.total.toLocaleString()+'</div><div class="category-bar-detail">Available '+r.available+' · Repair '+r.repair+' · Borrowed '+r.borrowed+' · Unavailable records '+r.unavailableRecords+'</div></div>';
+      }).join(""):'<div class="category-chart-empty">No category inventory has been registered yet.</div>';
+    }
+    $("categoryChartUpdated").textContent="Based on current inventory and active checkouts";
     $("total").textContent=products.length;
     $("value").textContent=new Intl.NumberFormat(undefined,{style:"currency",currency:"USD"}).format(products.reduce((a,p)=>a+Number(p.unit_cost||0)*Number(p.quantity||0),0));
     $("in").textContent=stockMovements.filter(t=>t.movement_type==="stock_in").reduce((n,t)=>n+Number(t.quantity||0),0);$("out").textContent=stockMovements.filter(t=>t.movement_type==="stock_out").reduce((n,t)=>n+Number(t.quantity||0),0);
