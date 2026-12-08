@@ -40,3 +40,15 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}
   .login-gate{padding:18px 14px}
   .login-card{border-radius:13px}
 }
+\n
+/* Inventory report dashboard */
+.report-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px;padding:15px}
+.report-filters label{display:grid;gap:7px;color:#b3c0d2;font-size:11px}
+.report-filters select{width:100%;min-width:0;padding:10px;background:#0b1626;border:1px solid var(--line);border-radius:7px;color:white;font:inherit}
+.report-stats{margin:0 0 14px}
+.report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.report-grid>.panel{min-width:0}
+.report-grid .tablewrap{margin-top:10px}
+.report-products{margin-bottom:16px}
+.report-products .tablewrap{margin-top:10px}
+@media(max-width:760px){.report-filters{grid-template-columns:1fr}.report-grid{grid-template-columns:1fr}}
