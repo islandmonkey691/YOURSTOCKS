@@ -28,7 +28,103 @@ html,body{margin:0!important;width:100%!important;max-width:100%!important;overf
 .stock-category-button.zero b{color:#8292a8}
 #categoryFilterNotice{display:none;margin:0 0 12px;padding:9px 12px;border:1px solid #34527b;border-radius:9px;background:#11233a;color:#cfe1ff;font-size:12px}
 @media(max-width:520px){.stock-category-buttons{grid-template-columns:1fr}.stock-category-button{padding:10px}}
-</style></head>
+</style>
+<style id="light-blue-admin-theme">
+:root{
+ --bg:#edf5ff;--side:#f8fbff;--panel:#ffffff;--line:#d8e5f3;
+ --text:#172b46;--muted:#647994;--blue:#3978d8;
+ --green:#25bd83;--purple:#8663d8;--orange:#d88b32;--red:#df5965;
+}
+body{background:linear-gradient(135deg,#edf5ff 0%,#f7faff 52%,#e8f2ff 100%);color:var(--text)}
+.side{background:rgba(250,252,255,.97);border-right:1px solid #d9e6f4;box-shadow:5px 0 24px rgba(42,83,130,.05)}
+.brand{color:#183656}.brand i{background:linear-gradient(135deg,#4b91e8,#78b5ed)}
+.side>small{color:#8296b0}
+.nav{color:#526984}.nav:hover,.nav.active{background:#e5f1ff;color:#2465b7}
+.nav.active{box-shadow:inset 3px 0 #4389df}
+.profile{border-top-color:#dce7f3;color:#314c6c}
+.profile-open{background:#edf5ff;border-color:#d8e6f5;color:#203b5d}
+.profile-open:hover{background:#e3f0ff}
+.profile-copy small{color:#7186a0}.profile-copy em{color:#3479ca}
+main{background:transparent}
+header{border-bottom-color:#d9e6f4;color:#71849c}
+header button{color:#425d7c}
+header input{background:#fff;border-color:#d4e2f1;color:#203a59;box-shadow:0 2px 8px rgba(39,82,132,.04)}
+header #menu{background:#fff;border-color:#d5e3f2;color:#315b87}
+header #logout{color:#315b87}
+header #export{background:#e3efff;color:#2c65a7}
+h1,h2,h3{color:#1d3858}
+p{color:#71849c}
+.welcome>span{border-color:#d7e4f2;color:#56708f;background:rgba(255,255,255,.7)}
+.stats article,.panel{background:rgba(255,255,255,.94);border-color:#dce7f3;box-shadow:0 7px 24px rgba(44,85,130,.055)}
+.stats label{color:#627995}.stats small{color:#8294aa}
+.stats article:before{background:#e4f0ff}
+.stats article:nth-child(2):before{background:#e3f6ee}
+.stats article:nth-child(3):before{background:#f0eaff}
+.stats article:nth-child(4):before{background:#fff1df}
+.stats article:nth-child(1):after{color:#397bd0}
+.stats article:nth-child(2):after{color:#1e9b6b}
+.stats article:nth-child(3):after{color:#8663d8}
+.stats article:nth-child(4):after{color:#cb8127}
+.bars{border-bottom-color:#dce7f3}
+.bar{background:linear-gradient(#79b4f1,#397bd0)}
+.catline{border-bottom-color:#e8eef6;color:#536b88}
+.catline b{color:#213e60}
+th{background:#f0f6fd;color:#647b97}
+th,td{border-top-color:#e4ecf5}
+td{color:#425b78}
+.primary{background:#397bd0;color:#fff;box-shadow:0 4px 12px rgba(57,123,208,.18)}
+.secondary{background:#eaf2fb;color:#385a7d;border:1px solid #d8e5f2}
+.form input,.form select,#productForm input,#productForm select,#productForm textarea,
+.report-filters select,.profile-modal-form input,.login-card input{
+ background:#fff;border-color:#d5e2f0;color:#233f60
+}
+.form label,#productForm label,.report-filters label,.profile-modal-form label,.login-card label{color:#526b89}
+.modal{background:rgba(27,48,75,.42);backdrop-filter:blur(5px)}
+.modal form,.qrbox,.item-profile-card{background:#fff;border-color:#d8e5f2;color:#203b5c;box-shadow:0 22px 70px rgba(34,68,108,.2)}
+.modal h2,.item-profile-hero h2{color:#1d3858}
+.close{color:#506987}
+.item-profile-hero{border-bottom-color:#e3ebf4}
+.item-profile-hero>img,.item-profile-placeholder{background:#f1f6fc;border-color:#dce7f3}
+.item-profile-grid>div{background:#f5f9fe;border-color:#e0eaf5}
+.item-profile-grid small{color:#71849b}
+.item-profile-grid b{color:#294665}
+.photo-preview{background:#f5f9fe;border-color:#cbdced;color:#71849b}
+.item-thumb{border-color:#d7e3f0;background:#f1f6fc}
+.item-name-link:hover span{color:#286db8}
+.login-gate{background:radial-gradient(ellipse at top,#e0efff 0%,#f3f8ff 65%)}
+.login-card{background:#fff;border-color:#d9e6f4;box-shadow:0 24px 70px rgba(43,82,126,.14)}
+.login-card .brand{color:#183656}
+.login-card label{color:#526b89}
+.login-card input{background:#fff;border-color:#d5e2f0;color:#233f60}
+.login-note{color:#7b8da3}
+.login-error{color:#d64c5a}
+.activity{color:#425d7a;border-bottom-color:#e4ecf5}
+.activity small{color:#8294aa}
+.workspace-shortcuts .shortcut-group h2{color:#6e85a0}
+.shortcut-card{border-color:#dce7f3;background:linear-gradient(145deg,#fff,#f2f7fd);color:#294665;box-shadow:0 4px 14px rgba(44,85,130,.04)}
+.shortcut-card:hover{border-color:#91b9e8;background:#edf5ff}
+.shortcut-icon{background:#e3efff;color:#397bd0}
+.shortcut-card small{color:#71849b}.shortcut-card strong,.shortcut-arrow{color:#397bd0}
+.category-summary-tile{border-color:#dce7f3;background:#f5f9fe}
+.category-summary-tile small{color:#71849b}.category-summary-tile strong{color:#294665}
+.category-chart-legend{color:#526b89}
+.category-bar-name,.category-bar-total{color:#294665}
+.category-bar-track{background:#e6eef7}
+.category-chart-note{color:#7a8da4}
+.stock-category-button{border-color:#dce7f3;background:#f5f9fe;color:#294665}
+.stock-category-button:hover{border-color:#91b9e8;background:#edf5ff}
+.stock-category-button b{color:#397bd0}
+#categoryFilterNotice{border-color:#c9def5;background:#edf5ff;color:#315b87}
+.profile-modal-form p{color:#71849b}
+@media(max-width:760px){
+ header{background:rgba(248,251,255,.94);border-bottom-color:#dce7f3}
+ header #logout{border-color:#d8e5f2;background:#fff;color:#315b87}
+ .side{background:#f8fbff;box-shadow:18px 0 50px rgba(38,70,108,.16)}
+ body.mobile-menu-open:before{background:rgba(34,57,84,.35)}
+ #productForm .actions{background:#fff}
+}
+</style>
+</head>
 <body><div id="loginGate" class="login-gate"><form id="loginForm" class="login-card"><div class="brand"><i>Y</i> YOURSTOCKS</div><h1>Sign in</h1><p>Use your authorized email account.</p><label>Email address<input id="authEmail" type="email" autocomplete="email" required placeholder="name@example.com"></label><label>Password<input id="authPassword" type="password" autocomplete="current-password" required placeholder="Password"></label><button class="primary" type="submit">Sign in</button><small id="loginError" class="login-error"></small><small class="login-note">Public QR item pages do not require sign-in.</small></form></div><div class="shell" id="appShell" style="display:none"><aside class="side" id="side"><div class="brand"><i>Y</i> YOURSTOCKS</div><small>WORKSPACE</small><button class="nav active" data-page="dashboard">▦ Dashboard</button><small>MANAGE</small><button class="nav" data-page="products">◇ Products</button><button class="nav" data-page="categories">▤ Categories</button><button class="nav" data-page="locations">⌂ Warehouses</button><small>TRANSACTIONS</small><button class="nav" data-page="stockin">＋ Stock In</button><button class="nav" data-page="stockout">− Stock Out</button><button class="nav" data-page="requests">▣ Requests & Checkouts</button><button class="nav" data-page="checkoutlog">▤ Checkout & Return Log</button><small>REPORTS</small><button class="nav" data-page="reports">▥ Inventory Reports</button><button class="nav" data-page="damageReports">⚠ Damage Reports</button><small data-manager-only>ADMINISTRATION</small><button class="nav" data-page="users" data-manager-only>♙ User Management</button><button class="nav" data-page="departments" data-system-only>▦ Departments</button><div class="profile">● &nbsp; Workspace Admin<br><small>Demo mode</small></div></aside>
 <main><header><button id="menu" type="button" aria-label="Open navigation menu" aria-expanded="false">☰</button><span>Workspace / <b id="crumb">Dashboard</b></span><input id="search" placeholder="Search inventory..."><button id="logout">Sign out</button></header>
 <section id="dashboard" class="page show"><div class="welcome"><div><h1>Welcome back, Admin! 👋</h1><p>Here's what's happening with your inventory today.</p></div><span id="date"></span></div><div class="stats"><article><label>Total Products</label><strong id="total">0</strong><small>Items in inventory</small></article><article><label>Total Stock Value</label><strong id="value">$0</strong><small>Based on unit cost</small></article><article><label>Stock In</label><strong id="in">0</strong><small>Units received</small></article><article><label>Stock Out</label><strong id="out">0</strong><small>Units issued</small></article></div>
