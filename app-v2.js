@@ -829,7 +829,7 @@
       if(data.return_date<data.checkout_date){message.textContent="Return date must be on or after the checkout date.";return;}
       const batch="REQ-"+Date.now().toString(36).toUpperCase()+"-"+Math.random().toString(36).slice(2,6).toUpperCase();
       const chosen=[...selected.values()];
-      const payload=chosen.map((p,i)=>({reference:batch+"-"+String(i+1).padStart(2,"0"),product_id:p.id,sku:p.sku,item_name:p.name,requester_name:data.requester_name.trim(),requester_id:data.requester_id.trim(),department:data.department.trim(),contact:data.contact.trim(),purpose:data.purpose.trim(),checkout_date:data.checkout_date,return_date:data.return_date,notes:[data.notes.trim(),"Public catalog batch: "+batch].filter(Boolean).join(" · "),status:"Pending",department_id:null}));
+      const payload=chosen.map((p,i)=>({reference:batch+"-"+String(i+1).padStart(2,"0"),product_id:p.id,sku:p.sku,item_name:p.name,requester_name:data.requester_name.trim(),requester_id:data.requester_id.trim(),department:data.department.trim(),contact:data.contact.trim(),purpose:data.purpose.trim(),checkout_date:data.checkout_date,return_date:data.return_date,notes:[data.notes.trim(),"Public catalog batch: "+batch].filter(Boolean).join(" · "),status:"Pending",department_id:p.department_id||null}));
       message.textContent="Submitting your request…";
       const {error:submitError}=await sb.from("inventory_requests").insert(payload);
       if(submitError){message.textContent="Request could not be submitted: "+submitError.message;return;}
@@ -839,6 +839,23 @@
     status.textContent=inventory.length+" public item"+(inventory.length===1?"":"s")+" · "+inventory.filter(isAvailable).length+" currently available";
     renderChips();render();renderSelected();
   }
+
+
+  const masterQrButton=$("publicCatalogQr");
+  if(masterQrButton)masterQrButton.onclick=()=>{
+    const modal=$("publicCatalogQrModal"),holder=$("publicCatalogQrCode"),url=location.origin+location.pathname+"?catalog=1";
+    holder.innerHTML="";
+    if(typeof window.QRCode==="undefined"){holder.textContent="QR generator is loading. Please try again.";return;}
+    new window.QRCode(holder,{text:url,width:220,height:220,correctLevel:window.QRCode.CorrectLevel?window.QRCode.CorrectLevel.M:undefined});
+    modal.classList.add("open");
+  };
+  $("closePublicCatalogQr")?.addEventListener("click",()=>$("publicCatalogQrModal").classList.remove("open"));
+  $("printPublicCatalogQr")?.addEventListener("click",()=>{document.body.classList.add("public-catalog-qr-print");window.print();setTimeout(()=>document.body.classList.remove("public-catalog-qr-print"),500);});
+  $("copyPublicCatalogLink")?.addEventListener("click",async()=>{
+    const url=location.origin+location.pathname+"?catalog=1";
+    try{await navigator.clipboard.writeText(url);$("copyPublicCatalogLink").textContent="Copied!";}
+    catch(e){window.prompt("Copy the public inventory link:",url);}
+  });
 
   const params=new URLSearchParams(location.search);
   if(params.get("catalog")==="1"){publicCatalog().catch(e=>{document.body.innerHTML="<main style=\"padding:24px;font:16px system-ui\">Public inventory could not be loaded. Please refresh and try again.</main>";console.error(e);});return;}
