@@ -815,7 +815,7 @@
           const {error:reportError}=await sb.from("inventory_damage_reports").insert(payload);
           if(reportError){if(photoPath)await sb.storage.from("damage-evidence").remove([photoPath]);throw reportError;}
           const emailResult=await notifyDamageEmail("damage_created",null,reference);
-          form.innerHTML='<h2>Damage report submitted</h2><p>Thank you for reporting this issue. Your reference number is <b>'+esc(reference)+'</b>.</p><p>A confirmation will be sent to '+esc(data.reporter_email.trim())+'. The responsible department has been notified.</p>'+(emailResult?.errors?.length?'<p>Email delivery may be delayed. Please keep your reference number.</p>':"");
+          form.innerHTML='<h2>Thank you for your report.</h2><p>Your damage report has been submitted successfully. Your reference number is <b>'+esc(reference)+'</b>.</p><p>A confirmation will be sent to '+esc(data.reporter_email.trim())+'. The responsible department has been notified.</p>'+(emailResult?.errors?.length?'<p>Email delivery may be delayed. Please keep your reference number.</p>':"");
         }catch(err){$("damageMessage").textContent="Report could not be submitted: "+(err.message||String(err));submitButton.disabled=false;submitButton.textContent="Submit Damage Report";}
       };
     };
