@@ -6,7 +6,8 @@ create table if not exists public.inventory_stock_movements (
   movement_type text not null check (movement_type in ('stock_in','stock_out')),
   quantity integer not null check (quantity > 0),
   reference_note text not null default '',
-  performed_by uuid not null references auth.users(id),\n  performed_by_email text not null default '',
+  performed_by uuid not null references auth.users(id),
+  performed_by_email text not null default '',
   created_at timestamptz not null default now()
 );
 create index if not exists inventory_stock_movements_created_idx
