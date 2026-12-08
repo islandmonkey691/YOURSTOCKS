@@ -351,5 +351,5 @@
   }
   const item=new URLSearchParams(location.search).get("item");
   if(item){publicView(item);return;}
-  showLogin();const inviteLink=/type=(invite|recovery)/i.test(location.hash);sb.auth.getSession().then(({data})=>{if(data.session){if(inviteLink)showSetPassword();else start().catch(e=>msg(e.message,true));}});
+  showLogin();const inviteLink=/type=(invite|recovery)/i.test(location.hash+" "+location.search);sb.auth.getSession().then(({data})=>{if(data.session){if(inviteLink)showSetPassword();else start().catch(e=>msg(e.message,true));}});
 })();
