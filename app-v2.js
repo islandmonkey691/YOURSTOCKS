@@ -272,7 +272,10 @@
     $("in").textContent=stockMovements.filter(t=>t.movement_type==="stock_in").reduce((n,t)=>n+Number(t.quantity||0),0);$("out").textContent=stockMovements.filter(t=>t.movement_type==="stock_out").reduce((n,t)=>n+Number(t.quantity||0),0);
     $("low").innerHTML=products.filter(p=>Number(p.quantity)<=Number(p.reorder_level)).map(p=>'<tr><td><button type="button" class="item-name-link" data-view="'+p.id+'">'+photoMarkup(p)+'<span>'+esc(p.name)+'</span></button></td><td>'+esc(p.sku)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+statusBadge(state(p))+'</td></tr>').join("")||'<tr><td colspan="5">No low-stock items.</td></tr>';
     const canManage=profile.role!=="staff";
-    $("rows").innerHTML=products.map(p=>'<tr><td><button type="button" class="item-name-link" data-view="'+p.id+'">'+photoMarkup(p)+'<span>'+esc(p.name)+'</span></button></td><td>'+esc(p.sku)+'</td><td>'+esc(p.category)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+statusBadge(state(p))+'</td><td><button class="link" data-qr="'+p.id+'">QR</button></td><td>'+(canManage?'<button class="link" data-edit="'+p.id+'">Edit</button> <button class="link" data-delete="'+p.id+'" style="color:#ff7777">Delete</button>':'View only')+'</td></tr>').join("");
+    const selectedCategory=window.__yourstocksCategoryFilter||"";
+    const visibleProducts=products.filter(p=>!selectedCategory||String(p.category||"")===selectedCategory);
+    $("rows").innerHTML=visibleProducts.map(p=>'<tr><td><button type="button" class="item-name-link" data-view="'+p.id+'">'+photoMarkup(p)+'<span>'+esc(p.name)+'</span></button></td><td>'+esc(p.sku)+'</td><td>'+esc(p.category)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+statusBadge(state(p))+'</td><td><button class="link" data-qr="'+p.id+'">QR</button></td><td>'+(canManage?'<button class="link" data-edit="'+p.id+'">Edit</button> <button class="link" data-delete="'+p.id+'" style="color:#ff7777">Delete</button>':'View only')+'</td></tr>').join("")||'<tr><td colspan="9">No items in this category.</td></tr>';
+    const filterNotice=$("categoryFilterNotice");if(filterNotice){filterNotice.style.display=selectedCategory?"block":"none";filterNotice.innerHTML=selectedCategory?'Showing <b>'+esc(selectedCategory)+'</b> items · <button type="button" class="link" id="clearCategoryFilter">Show all products</button>':"";}
     const groupedRoot=$("departmentCategoryGroups");
     if(groupedRoot){
       const deptNames=[...new Set([
@@ -305,7 +308,7 @@
     document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>edit(b.dataset.edit));
     document.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteProduct(b.dataset.delete));
     $("activity").innerHTML="<p>"+esc(departmentRecords.find(d=>d.id===profile.department_id)?.name||"All departments")+" inventory workspace connected.</p>";
-    $("cats").innerHTML=categories.map(c=>'<div class="catline"><span>'+esc(c)+'</span><b>'+products.filter(p=>p.category===c).length+' assets</b></div>').join("");
+    $("cats").innerHTML=categories.map(c=>{const count=products.filter(p=>p.category===c).length;return '<button type="button" class="stock-category-button '+(count?'':'zero')+'" data-category-filter="'+esc(c)+'"><span>'+esc(c)+'</span><b>'+count+' assets</b></button>';}).join("");
     $("overview").innerHTML='<p>'+products.length+' separate asset records in the shared database.</p>';
     $("categoryOptions").innerHTML=categories.map(x=>'<option value="'+esc(x)+'">').join("");
     $("departmentOptions").innerHTML=departments.map(x=>'<option value="'+esc(x)+'">').join("");
@@ -689,6 +692,17 @@
   };
   $("logout").onclick=async()=>{await sb.auth.signOut();location.reload();};
   function closeMobileMenu(){$("side").classList.remove("open");document.body.classList.remove("mobile-menu-open");$("menu").setAttribute("aria-expanded","false");}
+  document.addEventListener("click",e=>{
+    const categoryButton=e.target.closest("[data-category-filter]");
+    if(categoryButton){
+      window.__yourstocksCategoryFilter=categoryButton.dataset.categoryFilter;
+      const productsNav=document.querySelector('[data-page="products"]');
+      if(productsNav)productsNav.click();
+      render();
+      return;
+    }
+    if(e.target.closest("#clearCategoryFilter")){window.__yourstocksCategoryFilter="";render();}
+  });
   document.querySelectorAll("[data-page]").forEach(b=>b.onclick=async()=>{const page=b.dataset.page;document.querySelectorAll(".page").forEach(x=>x.classList.toggle("show",x.id===page));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===page));$("crumb").textContent=page==="locations"?"Warehouses":page==="damageReports"?"Damage Reports":page.replace(/([A-Z])/g," $1").replace(/^./,c=>c.toUpperCase());closeMobileMenu();if(["users","departments"].includes(page)&&profile.role!=="staff"){try{await loadAdminManagement();}catch(err){alert(err.message);}}});
   $("menu").setAttribute("aria-label","Open navigation menu");$("menu").setAttribute("aria-expanded","false");
   $("menu").onclick=()=>{const open=!$("side").classList.contains("open");$("side").classList.toggle("open",open);document.body.classList.toggle("mobile-menu-open",open);$("menu").setAttribute("aria-expanded",String(open));};
