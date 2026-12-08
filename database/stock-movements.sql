@@ -15,14 +15,8 @@ alter table public.inventory_stock_movements enable row level security;
 drop policy if exists inventory_stock_movements_read on public.inventory_stock_movements;
 create policy inventory_stock_movements_read on public.inventory_stock_movements
 for select to authenticated
-using (
-  exists (
-    select 1 from public.inventory_profiles p
-    where p.user_id = auth.uid()
-      and p.role in ('system_admin','department_admin')
-      and (p.role = 'system_admin' or p.department_id = inventory_stock_movements.department_id)
-  )
-);
+using (private.is_inventory_system_admin() or private.can_manage_inventory_department(department_id));
+grant select on public.inventory_stock_movements to authenticated;
 create or replace function public.record_inventory_stock_movement(
   p_product_id uuid,
   p_movement_type text,
@@ -30,7 +24,6 @@ create or replace function public.record_inventory_stock_movement(
   p_reference_note text default ''
 ) returns public.inventory_stock_movements
 language plpgsql
-security definer
 set search_path = public
 as $$
 declare
