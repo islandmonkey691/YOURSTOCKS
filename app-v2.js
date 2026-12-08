@@ -32,7 +32,8 @@
       sb.from("inventory_categories").select("name").order("name"),
       sb.from("inventory_departments").select("id,name").order("name"),
       sb.from("inventory_locations").select("name").order("name"),
-      sb.from("inventory_requests").select("*").order("submitted_at",{ascending:false})
+      sb.from("inventory_requests").select("*").order("submitted_at",{ascending:false}),
+      sb.from("inventory_stock_movements").select("*,inventory_products(name,sku),inventory_departments(name)").order("created_at",{ascending:false}).limit(500)
     ]);
     for(const r of [p,c,d,l,q,m])if(r.error)throw r.error;
     products=p.data||[];requests=q.data||[];stockMovements=m.data||[];requestLoadError=q.error?.message||"";categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies","Vehicles","Tools","Office Supplies","Appliances",...(c.data||[]).map(x=>x.name)])];departmentRecords=d.data||[];departments=departmentRecords.map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
