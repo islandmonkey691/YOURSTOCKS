@@ -847,6 +847,7 @@
       message.textContent="Submitting your request…";
       const {error:submitError}=await sb.from("inventory_requests").insert(payload);
       if(submitError){message.textContent="Request could not be submitted: "+submitError.message;return;}
+      await Promise.all(payload.map(r=>notifyRequestEmail("request_created",null,r.reference)));
       form.innerHTML='<div style="grid-column:1/-1;padding:16px;background:#e8f8f0;border:1px solid #b8e6d0;border-radius:10px"><h2 style="margin:0 0 8px;color:#176b4d">Request submitted successfully</h2><p style="margin:0 0 8px">Your batch reference is <b>'+esc(batch)+'</b>. The administrator will review each selected item.</p><p style="margin:0;font-size:13px">Items: '+chosen.map(p=>esc(p.name)).join(", ")+'</p></div>';
       selected.clear();renderSelected();
     };
