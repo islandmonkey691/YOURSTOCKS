@@ -472,6 +472,7 @@
   async function checkoutApprovedRequest(id){
     const {data,error}=await sb.rpc("record_inventory_checkout",{p_request_id:id});
     if(error)throw new Error("Checkout could not be recorded: "+error.message);
+    await notifyRequestEmail("status_changed",id);
     await loadData();render();msg("Approved request checked out. Available quantity updated.");
   }
   async function deleteDamageReport(id){
@@ -523,6 +524,7 @@
     const notes=prompt("Return notes (damage, missing accessories, or other details):","")??"";
     const {error}=await sb.rpc("record_inventory_return",{p_request_id:id,p_return_condition:condition.trim(),p_return_notes:notes.trim()});
     if(error)throw new Error("Return could not be recorded: "+error.message);
+    await notifyRequestEmail("status_changed",id);
     await loadData();render();msg("Return recorded. Item quantity and condition history updated.");
   }
   function openDirectCheckout(){
