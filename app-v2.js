@@ -322,6 +322,31 @@
       $("modal").classList.remove("open");await loadData();render();alert(id?"Asset updated.":"Created "+count+" separate asset record(s), each with its own SKU and QR code.");
     }catch(err){alert("Could not save asset: "+err.message);}
   };
+  async function chooseDepartmentForSetup(){
+    if(profile.role==="department_admin")return profile.department_id;
+    const choices=departmentRecords.map((d,i)=>(i+1)+". "+d.name).join("\\n");
+    const answer=prompt("Enter the number for the department:\\n"+choices,"1");
+    if(answer===null)return null;
+    const selected=departmentRecords[Number(answer)-1];
+    if(!selected){alert("Choose a valid department number.");return null;}
+    return selected.id;
+  }
+  $("addcat").onclick=async()=>{
+    const name=prompt("Enter the new inventory category name:");
+    if(!name||!name.trim())return;
+    const departmentId=await chooseDepartmentForSetup();if(!departmentId)return;
+    const {error}=await sb.from("inventory_categories").insert({name:name.trim(),department_id:departmentId});
+    if(error){alert("Could not add category: "+error.message);return;}
+    await loadData();render();
+  };
+  $("addloc").onclick=async()=>{
+    const name=prompt("Enter the new storage location:");
+    if(!name||!name.trim())return;
+    const departmentId=await chooseDepartmentForSetup();if(!departmentId)return;
+    const {error}=await sb.from("inventory_locations").insert({name:name.trim(),department_id:departmentId});
+    if(error){alert("Could not add location: "+error.message);return;}
+    await loadData();render();
+  };
   $("logout").onclick=async()=>{await sb.auth.signOut();location.reload();};
   document.querySelectorAll("[data-page]").forEach(b=>b.onclick=async()=>{document.querySelectorAll(".page").forEach(x=>x.classList.toggle("show",x.id===b.dataset.page));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));$("crumb").textContent=b.dataset.page[0].toUpperCase()+b.dataset.page.slice(1);if(["users","departments"].includes(b.dataset.page)&&profile.role!=="staff"){try{await loadAdminManagement();}catch(err){alert(err.message);}}});
   $("menu").onclick=()=>$("side").classList.toggle("open");
