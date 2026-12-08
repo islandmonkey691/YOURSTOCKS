@@ -103,6 +103,10 @@
     document.querySelectorAll("[data-manager-only]").forEach(el=>el.style.display=data.role==="staff"?"none":"");
     document.querySelectorAll('[data-page="stockin"],[data-page="stockout"]').forEach(el=>el.style.display=data.role==="staff"?"none":"");
     await loadData();
+    const currentDept=departmentRecords.find(d=>d.id===profile.department_id)?.name||"Student Life";
+    const currentRole=profile.role==="system_admin"?"System Administrator":profile.role==="department_admin"?"Department Administrator":"Staff";
+    document.querySelector(".profile").innerHTML='<button type="button" id="openMyProfile" class="profile-open"><span class="profile-avatar">'+esc((profile.display_name||"U").trim().split(/\s+/).map(x=>x[0]).join("").slice(0,2).toUpperCase())+'</span><span class="profile-copy"><b>'+esc(profile.display_name||"Set up your profile")+'</b><small>'+esc(currentRole)+' · '+esc(currentDept)+'</small><em>My Profile ↗</em></span></button>';
+    $("openMyProfile").onclick=openMyProfile;
     const ownDept=departmentRecords.find(d=>d.id===profile.department_id);
     const deptField=$("department");
     if(deptField&&profile.role==="department_admin"){deptField.value=ownDept?.name||"";deptField.readOnly=true;}
