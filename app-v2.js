@@ -22,7 +22,7 @@
       if(password!==$("confirmAccountPassword").value)return msg("The passwords do not match.",true);
       const {error}=await sb.auth.updateUser({password});
       if(error)return msg(error.message,true);
-      history.replaceState(null,"",location.pathname+location.search);
+      history.replaceState(null,"",location.pathname);
       await start();
     };
   }
@@ -351,5 +351,5 @@
   }
   const item=new URLSearchParams(location.search).get("item");
   if(item){publicView(item);return;}
-  showLogin();const inviteLink=/type=(invite|recovery)/i.test(location.hash+" "+location.search);sb.auth.getSession().then(({data})=>{if(data.session){if(inviteLink)showSetPassword();else start().catch(e=>msg(e.message,true));}});
+  showLogin();const inviteLink=/type=(invite|recovery)/i.test(location.hash+" "+location.search)||new URLSearchParams(location.search).has("code");sb.auth.getSession().then(({data})=>{if(data.session){if(inviteLink)showSetPassword();else start().catch(e=>msg(e.message,true));}});
 })();
