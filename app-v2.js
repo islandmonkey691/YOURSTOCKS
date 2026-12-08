@@ -266,8 +266,8 @@
       const a=t.performed_by_email;
       return [t.created_at,t.movement_type==="stock_in"?"Stock In":"Stock Out",p?.name,p?.sku,t.quantity,d?.name,a,t.reference_note];
     });
-    const csv=[headers,...rows].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
-    const blob=new Blob(["\\uFEFF",csv],{type:"text/csv;charset=utf-8"});
+    const csv=[headers,...rows].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+    const blob=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"});
     const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="YOURSTOCKS-Stock-Movement-Log-"+new Date().toISOString().slice(0,10)+".csv";a.click();URL.revokeObjectURL(url);
   }
   function printStockLog(){
