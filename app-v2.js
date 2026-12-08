@@ -5,24 +5,24 @@
   const $ = id => document.getElementById(id);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const state = p => Number(p.quantity) < 1 ? "Unavailable" : "Available";
-  let products = [], categories = [], departments = [], locations = [], requests = [], requestLoadError = "", profile = null;
+  let products = [], categories = [], departments = [], departmentRecords = [], locations = [], requests = [], requestLoadError = "", profile = null, managedUsers = [];
   const msg = (s, bad=false) => { const el=$("loginError"); if(el){el.textContent=s;el.style.color=bad?"#ff8f8f":"#69dca8";} };
   function showLogin(){
     $("loginGate").style.display="grid"; $("appShell").style.display="none";
-    $("loginForm").innerHTML = '<div class="brand"><i>Y</i> YOURSTOCKS</div><h1>Administrator sign in</h1><p>Use your authorized email account.</p><label>Email address<input id="authEmail" type="email" autocomplete="email" required placeholder="name@example.com"></label><label>Password<input id="authPassword" type="password" autocomplete="current-password" required minlength="8" placeholder="Password"></label><button class="primary" type="submit">Sign in</button><button id="signupButton" class="secondary" type="button">Create administrator account</button><small id="loginError" class="login-error"></small><small class="login-note">Public QR item pages do not require sign-in.</small>';
+    $("loginForm").innerHTML = '<div class="brand"><i>Y</i> YOURSTOCKS</div><h1>Administrator sign in</h1><p>Use your authorized email account.</p><label>Email address<input id="authEmail" type="email" autocomplete="email" required placeholder="name@example.com"></label><label>Password<input id="authPassword" type="password" autocomplete="current-password" required minlength="8" placeholder="Password"></label><button class="primary" type="submit">Sign in</button><small id="loginError" class="login-error"></small><small class="login-note">Public QR item pages do not require sign-in.</small>';
     $("loginForm").onsubmit=async e=>{e.preventDefault();const {error}=await sb.auth.signInWithPassword({email:$("authEmail").value.trim(),password:$("authPassword").value});if(error)msg(error.message,true);else await start();};
-    $("signupButton").onclick=async()=>{const email=$("authEmail").value.trim(),password=$("authPassword").value;if(!email||!password)return msg("Enter your email and a password first.",true);if(email.toLowerCase()!=="stepmara@comfsm.edu.fm")return msg("Administrator registration is restricted to the approved email.",true);const {error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});msg(error?error.message:"Registration submitted. Check your email to confirm the account.");};
+
   }
   async function loadData(){
     const [p,c,d,l,q]=await Promise.all([
       sb.from("inventory_products").select("*").order("created_at",{ascending:false}),
       sb.from("inventory_categories").select("name").order("name"),
-      sb.from("inventory_departments").select("name").order("name"),
+      sb.from("inventory_departments").select("id,name").order("name"),
       sb.from("inventory_locations").select("name").order("name"),
       sb.from("inventory_requests").select("*").order("submitted_at",{ascending:false})
     ]);
     for(const r of [p,c,d,l,q])if(r.error)throw r.error;
-    products=p.data||[];requests=q.data||[];requestLoadError=q.error?.message||"";categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies","Vehicles","Tools","Office Supplies","Appliances",...(c.data||[]).map(x=>x.name)])];departments=(d.data||[]).map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
+    products=p.data||[];requests=q.data||[];requestLoadError=q.error?.message||"";categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies","Vehicles","Tools","Office Supplies","Appliances",...(c.data||[]).map(x=>x.name)])];departmentRecords=d.data||[];departments=departmentRecords.map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
   }
   document.addEventListener("click",e=>{
     const approve=e.target.closest("[data-approve-request]");
@@ -41,23 +41,75 @@
 
   async function start(){
     const {data:{user}}=await sb.auth.getUser();if(!user)return showLogin();
-    const {data,error}=await sb.from("inventory_profiles").select("role,email").eq("user_id",user.id).maybeSingle();
-    if(error||!data||data.role!=="admin"){await sb.auth.signOut();showLogin();msg("This account is not authorized as an administrator.",true);return;}
+    const {data,error}=await sb.from("inventory_profiles").select("role,email,department_id").eq("user_id",user.id).maybeSingle();
+    if(error||!data||!["system_admin","department_admin","staff"].includes(data.role)){await sb.auth.signOut();showLogin();msg("This account is not assigned to a department. Contact your System Administrator.",true);return;}
     profile=data; $("loginGate").style.display="none";$("appShell").style.display="";
-    document.querySelector(".profile").innerHTML="● &nbsp; "+esc(user.email)+"<br><small>Administrator</small>";
-    await loadData();render();
+    const roleLabel=data.role==="system_admin"?"System Administrator":data.role==="department_admin"?"Department Administrator":"Staff";
+    document.querySelector(".profile").innerHTML="● &nbsp; "+esc(user.email)+"<br><small>"+roleLabel+"</small>";
+    document.querySelectorAll("[data-system-only]").forEach(el=>el.style.display=data.role==="system_admin"?"":"none");
+    document.querySelectorAll("[data-manager-only]").forEach(el=>el.style.display=data.role==="staff"?"none":"");
+    await loadData();
+    const ownDept=departmentRecords.find(d=>d.id===profile.department_id);
+    const deptField=$("department");
+    if(deptField&&profile.role==="department_admin"){deptField.value=ownDept?.name||"";deptField.readOnly=true;}
+    if(profile.role!=="staff")await loadAdminManagement();
+    render();
   }
+  async function managementCall(payload){
+    const {data,error}=await sb.functions.invoke("manage-department-users",{body:payload});
+    if(error)throw new Error(data?.error||error.message||"Management request failed.");
+    if(data?.error)throw new Error(data.error);
+    return data;
+  }
+  async function loadAdminManagement(){
+    const result=await managementCall({action:"list"});
+    managedUsers=result.users||[];
+    departmentRecords=result.departments||departmentRecords;
+    departments=departmentRecords.map(d=>d.name);
+    const deptRows=$("departmentRows");
+    if(deptRows)deptRows.innerHTML=departmentRecords.map(d=>'<div class="catline"><span>'+esc(d.name)+'</span><small>'+esc(d.id)+'</small></div>').join("")||'<p>No departments created.</p>';
+    const userRows=$("userRows");
+    if(userRows)userRows.innerHTML=managedUsers.map(u=>'<tr><td>'+esc(u.email||"Pending invitation")+'</td><td>'+esc(u.inventory_departments?.name||"System-wide")+'</td><td>'+esc(u.role.replaceAll("_"," "))+'</td><td>'+esc(u.user_id)+'</td></tr>').join("")||'<tr><td colspan="4">No user accounts found.</td></tr>';
+    const deptSelect=$("inviteDepartment");
+    if(deptSelect)deptSelect.innerHTML=departmentRecords.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+'</option>').join("");
+    if(profile.role==="department_admin"){
+      const roleSelect=$("inviteRole");if(roleSelect)roleSelect.innerHTML='<option value="staff">Staff</option>';
+      const deptWrap=$("inviteDepartmentWrap");if(deptWrap)deptWrap.style.display="none";
+      if(deptSelect)deptSelect.value=profile.department_id;
+    }
+  }
+  const inviteForm=$("inviteUserForm");
+  if(inviteForm)inviteForm.onsubmit=async e=>{
+    e.preventDefault();
+    try{
+      const payload={action:"invite_user",email:$("inviteEmail").value.trim(),role:$("inviteRole").value,department_id:profile.role==="department_admin"?profile.department_id:$("inviteDepartment").value};
+      const result=await managementCall(payload);
+      inviteForm.reset();await loadAdminManagement();
+      alert("Invitation sent to "+result.invited.email+". They can set their password from the invitation email.");
+    }catch(err){alert("Could not invite user: "+err.message);}
+  };
+  const departmentForm=$("departmentForm");
+  if(departmentForm)departmentForm.onsubmit=async e=>{
+    e.preventDefault();
+    try{
+      const result=await managementCall({action:"create_department",name:$("newDepartmentName").value.trim(),admin_email:$("newDepartmentAdminEmail").value.trim()});
+      departmentForm.reset();await loadAdminManagement();
+      alert(result.warning||("Department created: "+result.department.name+(result.invitation?" · Invitation sent to "+result.invitation.email:"")));
+    }catch(err){alert("Could not create department: "+err.message);}
+  };
   function render(){
     $("total").textContent=products.length;
     $("value").textContent=new Intl.NumberFormat(undefined,{style:"currency",currency:"USD"}).format(products.reduce((a,p)=>a+Number(p.unit_cost||0)*Number(p.quantity||0),0));
     $("in").textContent="—";$("out").textContent="—";
     $("low").innerHTML=products.filter(p=>Number(p.quantity)<=Number(p.reorder_level)).map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+state(p)+'</td></tr>').join("")||'<tr><td colspan="5">No low-stock items.</td></tr>';
-    $("rows").innerHTML=products.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.category)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+state(p)+'</td><td><button class="link" data-qr="'+p.id+'">QR</button></td><td><button class="link" data-edit="'+p.id+'">Edit</button> <button class="link" data-delete="'+p.id+'" style="color:#ff7777">Delete</button></td></tr>').join("");
+    const canManage=profile.role!=="staff";
+    $("rows").innerHTML=products.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.category)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+state(p)+'</td><td><button class="link" data-qr="'+p.id+'">QR</button></td><td>'+(canManage?'<button class="link" data-edit="'+p.id+'">Edit</button> <button class="link" data-delete="'+p.id+'" style="color:#ff7777">Delete</button>':'View only')+'</td></tr>').join("");
     document.querySelectorAll("[data-qr]").forEach(b=>b.onclick=()=>showQr(b.dataset.qr));
     const printAllButton=$("printAllQr");if(printAllButton)printAllButton.onclick=printAllQrs;
+    const addButton=$("add");if(addButton)addButton.style.display=canManage?"":"none";
     document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>edit(b.dataset.edit));
     document.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteProduct(b.dataset.delete));
-    $("activity").innerHTML="<p>Shared inventory connected.</p>";
+    $("activity").innerHTML="<p>"+esc(departmentRecords.find(d=>d.id===profile.department_id)?.name||"All departments")+" inventory workspace connected.</p>";
     $("cats").innerHTML=categories.map(c=>'<div class="catline"><span>'+esc(c)+'</span><b>'+products.filter(p=>p.category===c).length+' assets</b></div>').join("");
     $("overview").innerHTML='<p>'+products.length+' separate asset records in the shared database.</p>';
     $("categoryOptions").innerHTML=categories.map(x=>'<option value="'+esc(x)+'">').join("");
@@ -234,13 +286,16 @@
     printWindow.document.close();
   }
   function showQr(id){const p=products.find(x=>x.id===id);if(!p)return;$("qrname").textContent=p.name;$("qrsku").textContent=p.sku;$("qrcode").innerHTML="";const url=location.origin+location.pathname+"?item="+encodeURIComponent(p.sku);new QRCode($("qrcode"),{text:url,width:190,height:190});$("qrmodal").classList.add("open");}
-  function edit(id){const p=products.find(x=>x.id===id);if(!p)return;$("productForm").reset();$("pid").value=p.id;$("formtitle").textContent="Edit Asset";$("name").value=p.name;$("sku").value=p.sku;$("category").value=p.category;$("department").value=p.department||"";$("location").value=p.location;$("qty").value=p.quantity;$("reorder").value=p.reorder_level;$("cost").value=p.unit_cost;$("condition").value=p.condition;$("description").value=p.description||"";$("borrowable").checked=p.borrowable;$("serialNumber").value=p.serial_number||"";$("bulkCount").value=1;$("bulkCount").disabled=true;$("modal").classList.add("open");}
-  function openAdd(){ $("productForm").reset();$("pid").value="";$("formtitle").textContent="Add Assets";$("sku").value="Auto-generated";$("bulkCount").disabled=false;$("bulkCount").value=1;$("serialNumber").value="";$("modal").classList.add("open");}
+  function edit(id){const p=products.find(x=>x.id===id);if(!p)return;$("productForm").reset();$("pid").value=p.id;$("formtitle").textContent="Edit Asset";$("name").value=p.name;$("sku").value=p.sku;$("category").value=p.category;$("department").value=p.department||"";if(profile.role==="department_admin")$("department").readOnly=true;$("location").value=p.location;$("qty").value=p.quantity;$("reorder").value=p.reorder_level;$("cost").value=p.unit_cost;$("condition").value=p.condition;$("description").value=p.description||"";$("borrowable").checked=p.borrowable;$("serialNumber").value=p.serial_number||"";$("bulkCount").value=1;$("bulkCount").disabled=true;$("modal").classList.add("open");}
+  function openAdd(){ $("productForm").reset();$("pid").value="";$("formtitle").textContent="Add Assets";$("sku").value="Auto-generated";$("bulkCount").disabled=false;$("bulkCount").value=1;$("serialNumber").value="";const ownDept=departmentRecords.find(d=>d.id===profile.department_id);$("department").value=ownDept?.name||"";$("department").readOnly=profile.role==="department_admin";$("modal").classList.add("open");}
   $("add").onclick=openAdd;$("cancel").onclick=()=>$("modal").classList.remove("open");$("closeqr").onclick=()=>$("qrmodal").classList.remove("open");
   $("productForm").onsubmit=async e=>{
     e.preventDefault();
     const id=$("pid").value, name=$("name").value.trim(), category=$("category").value.trim(), department=$("department").value.trim(), locationName=$("location").value.trim()||"Main Warehouse", count=Math.max(1,Math.min(100,Number($("bulkCount").value)||1));
-    const base={name,category,department,location:locationName,reorder_level:Number($("reorder").value)||0,unit_cost:Number($("cost").value)||0,condition:$("condition").value,description:$("description").value.trim(),borrowable:$("borrowable").checked,public_visible:true,quantity:1};
+    const selectedDepartment=departmentRecords.find(d=>d.name.toLowerCase()===department.toLowerCase());
+    if(profile.role==="department_admin"&&selectedDepartment?.id!==profile.department_id)return alert("You can only add inventory to your own department.");
+    if(!selectedDepartment)return alert("Choose a department that exists in YOURSTOCKS.");
+    const base={name,category,department,department_id:selectedDepartment.id,location:locationName,reorder_level:Number($("reorder").value)||0,unit_cost:Number($("cost").value)||0,condition:$("condition").value,description:$("description").value.trim(),borrowable:$("borrowable").checked,public_visible:true,quantity:1};
     try{
       if(id){
         const {error}=await sb.from("inventory_products").update({...base,serial_number:$("serialNumber").value.trim(),sku:$("sku").value.trim()}).eq("id",id);if(error)throw error;
@@ -248,12 +303,12 @@
         const skus=await nextSkus(category,count);const rows=Array.from({length:count},(_,i)=>({...base,sku:skus[i],serial_number:count===1?$("serialNumber").value.trim():"",quantity:1,name:count===1?name:name+" #"+String(i+1).padStart(2,"0")}));
         const {error}=await sb.from("inventory_products").insert(rows);if(error)throw error;
       }
-      for(const [table,value] of [["inventory_categories",category],["inventory_departments",department],["inventory_locations",locationName]])if(value){const {error}=await sb.from(table).upsert({name:value},{onConflict:"name"});if(error)console.warn(error.message);}
+      for(const [table,value] of [["inventory_categories",category],["inventory_locations",locationName]])if(value){const {error}=await sb.from(table).upsert({name:value,department_id:selectedDepartment.id},{onConflict:"department_id,name"});if(error)console.warn(error.message);}
       $("modal").classList.remove("open");await loadData();render();alert(id?"Asset updated.":"Created "+count+" separate asset record(s), each with its own SKU and QR code.");
     }catch(err){alert("Could not save asset: "+err.message);}
   };
   $("logout").onclick=async()=>{await sb.auth.signOut();location.reload();};
-  document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>{document.querySelectorAll(".page").forEach(x=>x.classList.toggle("show",x.id===b.dataset.page));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));$("crumb").textContent=b.dataset.page[0].toUpperCase()+b.dataset.page.slice(1);});
+  document.querySelectorAll("[data-page]").forEach(b=>b.onclick=async()=>{document.querySelectorAll(".page").forEach(x=>x.classList.toggle("show",x.id===b.dataset.page));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));$("crumb").textContent=b.dataset.page[0].toUpperCase()+b.dataset.page.slice(1);if(["users","departments"].includes(b.dataset.page)&&profile.role!=="staff"){try{await loadAdminManagement();}catch(err){alert(err.message);}}});
   $("menu").onclick=()=>$("side").classList.toggle("open");
   $("export").onclick=()=>{const head=["Name","SKU","Serial Number","Category","Department","Location","Quantity","Condition","Description"];const rows=products.map(p=>[p.name,p.sku,p.serial_number,p.category,p.department,p.location,p.quantity,p.condition,p.description]);const csv=[head,...rows].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="yourstocks-assets.csv";a.click();URL.revokeObjectURL(a.href);};
   async function publicView(skuValue){
