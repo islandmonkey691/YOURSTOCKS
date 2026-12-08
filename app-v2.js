@@ -115,7 +115,7 @@
   function render(){
     $("total").textContent=products.length;
     $("value").textContent=new Intl.NumberFormat(undefined,{style:"currency",currency:"USD"}).format(products.reduce((a,p)=>a+Number(p.unit_cost||0)*Number(p.quantity||0),0));
-    $("in").textContent="—";$("out").textContent="—";
+    $("in").textContent=stockMovements.filter(t=>t.movement_type==="stock_in").reduce((n,t)=>n+Number(t.quantity||0),0);$("out").textContent=stockMovements.filter(t=>t.movement_type==="stock_out").reduce((n,t)=>n+Number(t.quantity||0),0);
     $("low").innerHTML=products.filter(p=>Number(p.quantity)<=Number(p.reorder_level)).map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+state(p)+'</td></tr>').join("")||'<tr><td colspan="5">No low-stock items.</td></tr>';
     const canManage=profile.role!=="staff";
     $("rows").innerHTML=products.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.category)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+state(p)+'</td><td><button class="link" data-qr="'+p.id+'">QR</button></td><td>'+(canManage?'<button class="link" data-edit="'+p.id+'">Edit</button> <button class="link" data-delete="'+p.id+'" style="color:#ff7777">Delete</button>':'View only')+'</td></tr>').join("");
