@@ -91,11 +91,14 @@
 
   async function start(){
     const {data:{user}}=await sb.auth.getUser();if(!user)return showLogin();
-    const {data,error}=await sb.from("inventory_profiles").select("role,email,department_id").eq("user_id",user.id).maybeSingle();
+    const {data,error}=await sb.from("inventory_profiles").select("role,department_id,display_name,profile_title").eq("user_id",user.id).maybeSingle();
     if(error||!data||!["system_admin","department_admin","staff"].includes(data.role)){await sb.auth.signOut();showLogin();msg("This account is not assigned to a department. Contact your System Administrator.",true);return;}
     profile=data; $("loginGate").style.display="none";$("appShell").style.display="";
     const roleLabel=data.role==="system_admin"?"System Administrator":data.role==="department_admin"?"Department Administrator":"Staff";
-    document.querySelector(".profile").innerHTML="● &nbsp; "+esc(user.email)+"<br><small>"+roleLabel+"</small>";
+    const ownDeptLabel=departmentRecords.find(d=>d.id===data.department_id)?.name||"Student Life";
+    const displayName=data.display_name||"Set up your profile";
+    document.querySelector(".profile").innerHTML='<button type="button" id="openMyProfile" class="profile-open"><span class="profile-avatar">'+esc((data.display_name||"U").trim().split(/\s+/).map(x=>x[0]).join("").slice(0,2).toUpperCase())+'</span><span class="profile-copy"><b>'+esc(displayName)+'</b><small>'+esc(roleLabel)+' · '+esc(ownDeptLabel)+'</small><em>My Profile ↗</em></span></button>';
+    $("openMyProfile").onclick=openMyProfile;
     document.querySelectorAll("[data-system-only]").forEach(el=>el.style.display=data.role==="system_admin"?"":"none");
     document.querySelectorAll("[data-manager-only]").forEach(el=>el.style.display=data.role==="staff"?"none":"");
     document.querySelectorAll('[data-page="stockin"],[data-page="stockout"]').forEach(el=>el.style.display=data.role==="staff"?"none":"");
@@ -106,6 +109,30 @@
     if(profile.role!=="staff")await loadAdminManagement();
     render();
   }
+
+  async function openMyProfile(){
+    const {data:{user}}=await sb.auth.getUser(); if(!user)return;
+    $("profileName").value=profile.display_name||"";
+    $("profileTitle").value=profile.profile_title||"";
+    $("profileDepartment").value=departmentRecords.find(d=>d.id===profile.department_id)?.name||"System-wide";
+    $("profileRole").value=profile.role.replaceAll("_"," ");
+    $("profileModal").classList.add("open");
+  }
+  const profileForm=$("profileForm");
+  if(profileForm)profileForm.onsubmit=async e=>{
+    e.preventDefault(); const save=$("saveProfile"); save.disabled=true; save.textContent="Saving…";
+    try{
+      const {data:{user}}=await sb.auth.getUser();
+      const {data,error}=await sb.from("inventory_profiles").update({display_name:$("profileName").value.trim(),profile_title:$("profileTitle").value.trim()}).eq("user_id",user.id).select("role,department_id,display_name,profile_title").single();
+      if(error)throw error; profile=data;
+      const dept=departmentRecords.find(d=>d.id===data.department_id)?.name||"Student Life";
+      const role=data.role==="system_admin"?"System Administrator":data.role==="department_admin"?"Department Administrator":"Staff";
+      document.querySelector(".profile").innerHTML='<button type="button" id="openMyProfile" class="profile-open"><span class="profile-avatar">'+esc((data.display_name||"U").trim().split(/\s+/).map(x=>x[0]).join("").slice(0,2).toUpperCase())+'</span><span class="profile-copy"><b>'+esc(data.display_name||"Set up your profile")+'</b><small>'+esc(role)+' · '+esc(dept)+'</small><em>My Profile ↗</em></span></button>';
+      $("openMyProfile").onclick=openMyProfile; $("profileModal").classList.remove("open");
+      if(profile.role!=="staff")await loadAdminManagement(); alert("Profile saved.");
+    }catch(err){alert("Could not save profile: "+err.message);}
+    finally{save.disabled=false;save.textContent="Save Profile";}
+  };
   async function managementCall(payload){
     const {data,error}=await sb.functions.invoke("manage-department-users",{body:payload});
     if(error)throw new Error(data?.error||error.message||"Management request failed.");
@@ -120,7 +147,12 @@
     const deptRows=$("departmentRows");
     if(deptRows)deptRows.innerHTML=departmentRecords.map(d=>'<div class="catline"><span>'+esc(d.name)+'</span><small>'+esc(d.id)+'</small></div>').join("")||'<p>No departments created.</p>';
     const userRows=$("userRows");
-    if(userRows)userRows.innerHTML=managedUsers.map(u=>'<tr><td>'+esc(u.email||"Pending invitation")+'</td><td>'+esc(u.inventory_departments?.name||"System-wide")+'</td><td>'+esc(u.role.replaceAll("_"," "))+'</td><td>'+esc(u.user_id)+'</td></tr>').join("")||'<tr><td colspan="4">No user accounts found.</td></tr>';
+    if(userRows){
+      const ids=managedUsers.map(u=>u.user_id).filter(Boolean);
+      const {data:profiles}=ids.length?await sb.from("inventory_profiles").select("user_id,display_name").in("user_id",ids):{data:[]};
+      const profileMap=new Map((profiles||[]).map(p=>[p.user_id,p]));
+      userRows.innerHTML=managedUsers.map(u=>'<tr><td>'+esc(profileMap.get(u.user_id)?.display_name||"Profile not set")+'</td><td>'+esc(u.inventory_departments?.name||"System-wide")+'</td><td>'+esc(u.role.replaceAll("_"," "))+'</td></tr>').join("")||'<tr><td colspan="3">No user accounts found.</td></tr>';
+    }
     const deptSelect=$("inviteDepartment");
     if(deptSelect)deptSelect.innerHTML=departmentRecords.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+'</option>').join("");
     if(profile.role==="department_admin"){
