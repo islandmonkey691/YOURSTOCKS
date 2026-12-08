@@ -567,6 +567,7 @@
     if(!selected){alert("Choose a valid department number.");return null;}
     return selected.id;
   }
+  $("toggleCategorySetup").onclick=()=>{const panel=$("categorySetupPanel");const opening=panel.style.display==="none";panel.style.display=opening?"block":"none";$("toggleCategorySetup").textContent=opening?"✕ Close Category Setup":"⚙ Set Up Categories";};
   $("addcat").onclick=async()=>{
     const name=prompt("Enter the new inventory category name:");
     if(!name||!name.trim())return;
