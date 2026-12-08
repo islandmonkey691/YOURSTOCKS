@@ -17,7 +17,14 @@ drop policy if exists inventory_stock_movements_read on public.inventory_stock_m
 create policy inventory_stock_movements_read on public.inventory_stock_movements
 for select to authenticated
 using (private.is_inventory_system_admin() or private.can_manage_inventory_department(department_id));
-grant select on public.inventory_stock_movements to authenticated;
+grant select, insert on public.inventory_stock_movements to authenticated;
+drop policy if exists inventory_stock_movements_insert on public.inventory_stock_movements;
+create policy inventory_stock_movements_insert on public.inventory_stock_movements
+for insert to authenticated
+with check (
+  performed_by = auth.uid()
+  and (private.is_inventory_system_admin() or private.can_manage_inventory_department(department_id))
+);
 create or replace function public.record_inventory_stock_movement(
   p_product_id uuid,
   p_movement_type text,
