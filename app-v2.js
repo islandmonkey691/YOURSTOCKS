@@ -170,6 +170,42 @@
     msg("Checkout recorded. Reference: "+(record?.reference||"created")+".");
   };
 
+  function checkoutLogRows(){
+    return requests.filter(r=>["Checked Out","Returned"].includes(String(r.status)));
+  }
+  function exportCheckoutLogPrint(){
+    const rows=checkoutLogRows();
+    const escCell=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const body=rows.map(r=>'<tr>'+
+      '<td>'+escCell(r.reference)+'</td><td>'+escCell(r.sku)+'<br>'+escCell(r.item_name)+'</td>'+
+      '<td>'+escCell(r.requester_name)+'<br>ID: '+escCell(r.requester_id)+'<br>'+escCell(r.department)+'</td>'+
+      '<td>'+escCell(r.checked_out_at?new Date(r.checked_out_at).toLocaleDateString():"")+'<br>By: '+escCell(r.checked_out_by)+'</td>'+
+      '<td>'+escCell(r.return_date)+'</td>'+
+      '<td>'+escCell(r.returned_at?new Date(r.returned_at).toLocaleDateString():"")+'<br>By: '+escCell(r.received_by)+'</td>'+
+      '<td>'+escCell(r.status)+'</td><td>'+escCell(r.return_condition||"Pending")+'<br>'+escCell(r.return_notes||"")+'</td></tr>').join("");
+    const w=window.open("","_blank");
+    if(!w)return msg("Allow pop-ups to print the Checkout & Return Log.",true);
+    w.document.write('<!doctype html><html><head><title>COM-FSM Student Life - Checkout & Return Log</title><style>'+
+      'body{font:12px Arial,sans-serif;color:#111;margin:24px}h1{font-size:20px;margin:0 0 4px}p{margin:4px 0 18px;color:#444}table{width:100%;border-collapse:collapse}th,td{border:1px solid #777;padding:7px;text-align:left;vertical-align:top}th{background:#eee} .sign{margin-top:38px;display:flex;gap:50px}.sign div{width:45%;border-top:1px solid #333;padding-top:6px}@media print{body{margin:12mm}thead{display:table-header-group}tr{break-inside:avoid}}'+
+      '</style></head><body><h1>COM-FSM · Student Life</h1><h2>Checkout & Return Log</h2><p>Generated: '+escCell(new Date().toLocaleString())+' · Total records: '+rows.length+'</p>'+
+      '<table><thead><tr><th>Reference</th><th>Item / SKU</th><th>Borrower / ID / Department</th><th>Checkout / Issued by</th><th>Due date</th><th>Return / Received by</th><th>Status</th><th>Condition / Notes</th></tr></thead><tbody>'+
+      (body||'<tr><td colspan="8">No checkout records available.</td></tr>')+'</tbody></table>'+
+      '<div class="sign"><div>Prepared by / Signature</div><div>Reviewed by / Signature</div></div><script>window.onload=()=>window.print();<\/script></body></html>');
+    w.document.close();
+  }
+  function downloadCheckoutLogCsv(){
+    const rows=checkoutLogRows();
+    const headers=["Reference","SKU","Item","Borrower","Borrower ID","Department","Contact","Purpose","Checkout Date","Checked Out By","Due Date","Return Date","Received By","Status","Return Condition","Return Notes"];
+    const values=rows.map(r=>[r.reference,r.sku,r.item_name,r.requester_name,r.requester_id,r.department,r.contact,r.purpose,r.checked_out_at?new Date(r.checked_out_at).toLocaleString():"",r.checked_out_by,r.return_date,r.returned_at?new Date(r.returned_at).toLocaleString():"",r.received_by,r.status,r.return_condition,r.return_notes]);
+    const csv=[headers,...values].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+    const blob=new Blob(["\\uFEFF",csv],{type:"text/csv;charset=utf-8;"});
+    const url=URL.createObjectURL(blob);const a=document.createElement("a");
+    a.href=url;a.download="YOURSTOCKS-Checkout-Return-Log-"+new Date().toISOString().slice(0,10)+".csv";
+    document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+    msg("Checkout & Return Log CSV downloaded.");
+  }
+  $("printCheckoutLog").onclick=exportCheckoutLogPrint;
+  $("downloadCheckoutCsv").onclick=downloadCheckoutLogCsv;
   async function deleteProduct(id){
     const p=products.find(x=>x.id===id);if(!p)return;
     if(!confirm("Permanently delete "+p.name+" ("+p.sku+") from inventory? This cannot be undone. Historical request and transaction records are not deleted."))return;
