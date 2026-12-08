@@ -373,6 +373,37 @@
     msg("Checkout recorded. Reference: "+(record?.reference||"created")+".");
   };
 
+  function damageLogRows(){ return damageReports.slice(); }
+  function printDamageLog(){
+    const rows=damageLogRows();
+    const cell=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const body=rows.map(r=>'<tr>'+
+      '<td>'+cell(r.reference)+'<br>'+cell(r.submitted_at?new Date(r.submitted_at).toLocaleString():"")+'</td>'+
+      '<td>'+cell(r.item_name)+'<br>'+cell(r.sku)+'</td>'+
+      '<td>'+cell(r.department)+'<br>'+cell(r.location)+'</td>'+
+      '<td>'+cell(r.issue_type)+'<br>'+cell(r.severity)+'</td>'+
+      '<td>'+cell(r.reporter_name)+'<br>'+cell(r.reporter_id)+'<br>'+cell(r.contact)+'</td>'+
+      '<td>'+cell(r.description)+'</td>'+
+      '<td>'+cell(r.status)+'<br>'+cell(r.resolution_notes)+'</td></tr>').join("");
+    const w=window.open("","_blank");
+    if(!w)return msg("Allow pop-ups to print the Damage Reports Log.",true);
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>YOURSTOCKS - Damage Reports Log</title><style>body{font:11px Arial,sans-serif;color:#111;margin:24px}h1{font-size:20px;margin:0 0 4px}p{margin:4px 0 18px;color:#444}table{width:100%;border-collapse:collapse}th,td{border:1px solid #777;padding:7px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eee}.sign{margin-top:38px;display:flex;gap:50px}.sign div{width:45%;border-top:1px solid #333;padding-top:6px}@page{size:landscape;margin:10mm}@media print{body{margin:0}thead{display:table-header-group}tr{break-inside:avoid}}</style></head><body><h1>YOURSTOCKS · Office Item & Equipment Tracking</h1><h2>Damage Reports Log</h2><p>Generated: '+cell(new Date().toLocaleString())+' · Total records: '+rows.length+'</p><table><thead><tr><th>Reference / Date</th><th>Item / SKU</th><th>Department / Location</th><th>Issue / Severity</th><th>Reported By / Contact</th><th>Description</th><th>Status / Resolution</th></tr></thead><tbody>'+(body||'<tr><td colspan="7">No damage reports recorded.</td></tr>')+'</tbody></table><div class="sign"><div>Prepared by / Signature</div><div>Reviewed by / Signature</div></div><script>window.onload=()=>window.print();<\\/script></body></html>');
+    w.document.close();
+  }
+  function downloadDamageLogCsv(){
+    const rows=damageLogRows();
+    const headers=["Reference","Submitted Date","Item Name","SKU","Department","Location","Reporter Name","Reporter ID","Contact","Issue Type","Severity","Description","Status","Reviewed By","Reviewed Date","Resolution Notes"];
+    const values=rows.map(r=>[r.reference,r.submitted_at?new Date(r.submitted_at).toLocaleString():"",r.item_name,r.sku,r.department,r.location,r.reporter_name,r.reporter_id,r.contact,r.issue_type,r.severity,r.description,r.status,r.reviewed_by,r.reviewed_at?new Date(r.reviewed_at).toLocaleString():"",r.resolution_notes]);
+    const csv=[headers,...values].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
+    const blob=new Blob(["\\uFEFF",csv],{type:"text/csv;charset=utf-8;"});
+    const url=URL.createObjectURL(blob);const a=document.createElement("a");
+    a.href=url;a.download="YOURSTOCKS-Damage-Reports-Log-"+new Date().toISOString().slice(0,10)+".csv";
+    document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+    msg("Damage Reports Log downloaded. Open the CSV file in Excel.");
+  }
+  $("printDamageLog").onclick=printDamageLog;
+  $("downloadDamageCsv").onclick=downloadDamageLogCsv;
+
   function checkoutLogRows(){
     return requests.filter(r=>["Checked Out","Returned"].includes(String(r.status)));
   }
