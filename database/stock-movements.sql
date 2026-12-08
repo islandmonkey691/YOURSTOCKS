@@ -6,7 +6,7 @@ create table if not exists public.inventory_stock_movements (
   movement_type text not null check (movement_type in ('stock_in','stock_out')),
   quantity integer not null check (quantity > 0),
   reference_note text not null default '',
-  performed_by uuid not null references auth.users(id),
+  performed_by uuid not null references auth.users(id),\n  performed_by_email text not null default '',
   created_at timestamptz not null default now()
 );
 create index if not exists inventory_stock_movements_created_idx
@@ -63,10 +63,10 @@ begin
       then quantity + p_quantity else quantity - p_quantity end
     where id = p_product_id;
   insert into public.inventory_stock_movements
-    (product_id, department_id, movement_type, quantity, reference_note, performed_by)
+    (product_id, department_id, movement_type, quantity, reference_note, performed_by, performed_by_email)
   values
     (v_product.id, v_product.department_id, p_movement_type, p_quantity,
-     coalesce(p_reference_note,''), auth.uid())
+     coalesce(p_reference_note,''), auth.uid(), coalesce(auth.jwt()->>'email',''))
   returning * into v_movement;
   return v_movement;
 end;
