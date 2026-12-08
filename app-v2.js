@@ -542,16 +542,16 @@
   $("add").onclick=openAdd;$("cancel").onclick=()=>$("modal").classList.remove("open");$("closeqr").onclick=()=>$("qrmodal").classList.remove("open");
   $("productForm").onsubmit=async e=>{
     e.preventDefault();
-    const id=$("pid").value, name=$("name").value.trim(), category=$("category").value.trim(), department=$("department").value.trim(), locationName=$("location").value.trim()||"Main Warehouse", count=Math.max(1,Math.min(100,Number($("bulkCount").value)||1));
+    const id=$("pid").value, name=$("name").value.trim(), category=$("category").value.trim(), department=$("department").value.trim(), locationName=$("location").value.trim()||"Main Warehouse", count=Math.max(1,Math.min(100,Number($("bulkCount").value)||1)), enteredQuantity=Math.max(0,Number($("qty").value)||0), savedQuantity=count===1?enteredQuantity:1;
     const selectedDepartment=departmentRecords.find(d=>d.name.toLowerCase()===department.toLowerCase());
     if(profile.role==="department_admin"&&selectedDepartment?.id!==profile.department_id)return alert("You can only add inventory to your own department.");
     if(!selectedDepartment)return alert("Choose a department that exists in YOURSTOCKS.");
-    const base={name,category,department,department_id:selectedDepartment.id,location:locationName,reorder_level:Number($("reorder").value)||0,unit_cost:Number($("cost").value)||0,condition:$("condition").value,description:$("description").value.trim(),borrowable:$("borrowable").checked,public_visible:true,quantity:1};
+    const base={name,category,department,department_id:selectedDepartment.id,location:locationName,reorder_level:Number($("reorder").value)||0,unit_cost:Number($("cost").value)||0,condition:$("condition").value,description:$("description").value.trim(),borrowable:$("borrowable").checked,public_visible:true,quantity:savedQuantity};
     try{
       if(id){
         const {error}=await sb.from("inventory_products").update({...base,serial_number:$("serialNumber").value.trim(),sku:$("sku").value.trim()}).eq("id",id);if(error)throw error;
       }else{
-        const skus=await nextSkus(category,count);const rows=Array.from({length:count},(_,i)=>({...base,sku:skus[i],serial_number:count===1?$("serialNumber").value.trim():"",quantity:1,name:count===1?name:name+" #"+String(i+1).padStart(2,"0")}));
+        const skus=await nextSkus(category,count);const rows=Array.from({length:count},(_,i)=>({...base,sku:skus[i],serial_number:count===1?$("serialNumber").value.trim():"",quantity:savedQuantity,name:count===1?name:name+" #"+String(i+1).padStart(2,"0")}));
         const {error}=await sb.from("inventory_products").insert(rows);if(error)throw error;
       }
       for(const [table,value] of [["inventory_categories",category],["inventory_locations",locationName]])if(value){const {error}=await sb.from(table).upsert({name:value,department_id:selectedDepartment.id},{onConflict:"department_id,name"});if(error)console.warn(error.message);}
