@@ -48,6 +48,7 @@
     document.querySelector(".profile").innerHTML="● &nbsp; "+esc(user.email)+"<br><small>"+roleLabel+"</small>";
     document.querySelectorAll("[data-system-only]").forEach(el=>el.style.display=data.role==="system_admin"?"":"none");
     document.querySelectorAll("[data-manager-only]").forEach(el=>el.style.display=data.role==="staff"?"none":"");
+    document.querySelectorAll('[data-page="stockin"],[data-page="stockout"]').forEach(el=>el.style.display=data.role==="staff"?"none":"");
     await loadData();
     const ownDept=departmentRecords.find(d=>d.id===profile.department_id);
     const deptField=$("department");
