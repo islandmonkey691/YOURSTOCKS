@@ -77,7 +77,8 @@
     const returned=e.target.closest("[data-return-request]");
     const damage=e.target.closest("[data-damage-status]");
     const deleteDamage=e.target.closest("[data-delete-damage]");
-    const button=approve||decline||checkout||returned||damage||deleteDamage;
+    const deleteMovement=e.target.closest("[data-delete-movement]");
+    const button=approve||decline||checkout||returned||damage||deleteDamage||deleteMovement;
     if(!button)return;
     e.preventDefault();button.disabled=true;
     const task=approve?approveRequest(approve.dataset.approveRequest)
@@ -85,7 +86,8 @@
       :checkout?checkoutApprovedRequest(checkout.dataset.checkoutRequest)
       :returned?returnCheckedOutItem(returned.dataset.returnRequest)
       :damage?updateDamageReport(damage.dataset.reportId,damage.dataset.damageStatus)
-      :deleteDamageReport(deleteDamage.dataset.deleteDamage);
+      :deleteDamage?deleteDamageReport(deleteDamage.dataset.deleteDamage)
+      :deleteStockMovement(deleteMovement.dataset.deleteMovement);
     Promise.resolve(task).catch(err=>msg(err.message||"Action failed.",true)).finally(()=>{button.disabled=false;});
   });
 
@@ -346,8 +348,7 @@
         return '<tr><td>'+esc(r.reference||"—")+'<br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.item_name||"")+'</td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"—")+' · '+esc(r.department||"—")+'</small></td><td>'+esc(r.checked_out_at?new Date(r.checked_out_at).toLocaleString():"—")+'<br><small>By: '+esc(r.checked_out_by||"—")+'</small></td><td>'+esc(r.return_date||"—")+'</td><td>'+esc(r.returned_at?new Date(r.returned_at).toLocaleString():"—")+'<br><small>Received: '+esc(r.received_by||"—")+'</small></td><td><b>'+esc(status)+'</b></td><td>'+action+'</td></tr>';
       }).join("")||'<tr><td colspan="8">No checkout records yet. Use Direct Checkout or record checkout after approving a request.</td></tr>';
     }
-    const ownDepartment=departmentRecords.find(d=>d.id===profile.department_id);
-    for(const [selectId,quantityLabel] of [["inProduct","available"],["outProduct","available"]]){
+    const ownDepartment=departmentRecords.find(d=>d.id===profile.department_id);    for(const [selectId,quantityLabel] of [["inProduct","available"],["outProduct","available"]]){
       const select=$(selectId);
       if(select){
         const eligible=products.filter(p=>profile.role==="system_admin"||p.department_id===profile.department_id);
@@ -362,11 +363,22 @@
         const product=Array.isArray(t.inventory_products)?t.inventory_products[0]:t.inventory_products;
         const dept=Array.isArray(t.inventory_departments)?t.inventory_departments[0]:t.inventory_departments;
         const actor=t.performed_by_email;
-        return '<tr><td>'+esc(new Date(t.created_at).toLocaleString())+'</td><td><b style="color:'+(t.movement_type==="stock_in"?"#4bd49a":"#ffb45d")+'">'+(t.movement_type==="stock_in"?"＋ Stock In":"− Stock Out")+'</b></td><td>'+esc(product?.name||"Deleted item")+'<br><small>'+esc(product?.sku||"")+'</small></td><td>'+esc(t.quantity)+'</td><td>'+esc(dept?.name||"")+'</td><td>'+esc(actor||"")+'</td><td>'+esc(t.reference_note||"—")+'</td></tr>';
-      }).join("")||'<tr><td colspan="7">No stock movements recorded yet.</td></tr>';
+        const canDelete=profile.role==="system_admin"||(profile.role==="department_admin"&&String(t.department_id||"")===String(profile.department_id||""));
+        return '<tr><td>'+esc(new Date(t.created_at).toLocaleString())+'</td><td><b style="color:'+(t.movement_type==="stock_in"?"#4bd49a":"#ffb45d")+'">'+(t.movement_type==="stock_in"?"＋ Stock In":"− Stock Out")+'</b></td><td>'+esc(product?.name||"Deleted item")+'<br><small>'+esc(product?.sku||"")+'</small></td><td>'+esc(t.quantity)+'</td><td>'+esc(dept?.name||"")+'</td><td>'+esc(actor||"")+'</td><td>'+esc(t.reference_note||"—")+'</td><td>'+(canDelete?'<button type="button" class="link" data-delete-movement="'+esc(t.id)+'" style="color:#ff7777">Delete</button>':'—')+'</td></tr>';
+      }).join("")||'<tr><td colspan="8">No stock movements recorded yet.</td></tr>';
     }
     const directProduct=$("directProduct");
     if(directProduct)directProduct.innerHTML=products.filter(p=>Number(p.quantity)>0&&p.borrowable).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+esc(p.sku)+' ('+Number(p.quantity)+' available)</option>').join("")||'<option value="">No borrowable items available</option>';
+  }
+  async function deleteStockMovement(id){
+    const movement=stockMovements.find(t=>String(t.id)===String(id));if(!movement)return;
+    const product=Array.isArray(movement.inventory_products)?movement.inventory_products[0]:movement.inventory_products;
+    const label=movement.movement_type==="stock_in"?"Stock In":"Stock Out";
+    if(!confirm("Permanently delete this "+label+" log entry for "+(product?.name||"this item")+"? This removes the history record only; it will NOT change the current inventory quantity."))return;
+    const {data,error}=await sb.from("inventory_stock_movements").delete().eq("id",id).select("id").maybeSingle();
+    if(error)throw new Error("Could not delete stock movement: "+error.message);
+    if(!data)throw new Error("The log entry was not deleted. Check department permissions and refresh.");
+    await loadData();render();msg(label+" log entry deleted. Inventory quantity was not changed.");
   }
   async function submitStockMovement(formId,type){
     const form=$(formId);if(!form)return;
@@ -407,7 +419,7 @@
   function printStockLog(){
     const rows=$("stockMovementRows")?.innerHTML||"";
     const w=window.open("","_blank");if(!w)return alert("Please allow pop-ups to print the Stock Movement Log.");
-    w.document.write('<!doctype html><html><head><title>YOURSTOCKS Stock Movement Log</title><style>body{font:12px Arial;margin:24px}h1{font-size:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:7px;text-align:left}th{background:#eee}@media print{body{margin:12mm}}</style></head><body><h1>YOURSTOCKS · Stock Movement Log</h1><p>Generated: '+new Date().toLocaleString()+'</p><table><thead><tr><th>Date & Time</th><th>Type</th><th>Item / SKU</th><th>Quantity</th><th>Department</th><th>Recorded By</th><th>Reference / Note</th></tr></thead><tbody>'+rows+'</tbody></table><script>window.onload=()=>window.print();<\\/script></body></html>');w.document.close();
+    w.document.write('<!doctype html><html><head><title>YOURSTOCKS Stock Movement Log</title><style>body{font:12px Arial;margin:24px}h1{font-size:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:7px;text-align:left}th{background:#eee}@media print{body{margin:12mm}}</style></head><body><h1>YOURSTOCKS · Stock Movement Log</h1><p>Generated: '+new Date().toLocaleString()+'</p><table><thead><tr><th>Date & Time</th><th>Type</th><th>Item / SKU</th><th>Quantity</th><th>Department</th><th>Recorded By</th><th>Reference / Note</th><th>Action</th></tr></thead><tbody>'+rows+'</tbody></table><script>window.onload=()=>window.print();<\\/script></body></html>');w.document.close();
   }
   $("downloadStockLog").onclick=stockLogCsv;
   $("printStockLog").onclick=printStockLog;
@@ -646,8 +658,7 @@
     const id=$("pid").value, name=$("name").value.trim(), category=$("category").value.trim(), department=$("department").value.trim(), locationName=$("location").value.trim()||"Main Warehouse", count=Math.max(1,Math.min(100,Number($("bulkCount").value)||1)), enteredQuantity=Math.max(0,Number($("qty").value)||0), savedQuantity=count===1?enteredQuantity:1;
     const selectedDepartment=departmentRecords.find(d=>d.name.toLowerCase()===department.toLowerCase());
     if(profile.role==="department_admin"&&selectedDepartment?.id!==profile.department_id)return alert("You can only add inventory to your own department.");
-    if(!selectedDepartment)return alert("Choose a department that exists in YOURSTOCKS.");
-    const base={name,category,department,department_id:selectedDepartment.id,location:locationName,reorder_level:Number($("reorder").value)||0,unit_cost:Number($("cost").value)||0,condition:$("condition").value,description:$("description").value.trim(),borrowable:$("borrowable").checked,public_visible:true,quantity:savedQuantity};
+    if(!selectedDepartment)return alert("Choose a department that exists in YOURSTOCKS.");    const base={name,category,department,department_id:selectedDepartment.id,location:locationName,reorder_level:Number($("reorder").value)||0,unit_cost:Number($("cost").value)||0,condition:$("condition").value,description:$("description").value.trim(),borrowable:$("borrowable").checked,public_visible:true,quantity:savedQuantity};
     try{
       const photoFile=$("itemPhoto").files[0]||null;
       const oldPhotoPath=$("currentImagePath").value||"";
