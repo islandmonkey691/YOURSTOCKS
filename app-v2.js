@@ -13,6 +13,19 @@
     $("loginForm").onsubmit=async e=>{e.preventDefault();const {error}=await sb.auth.signInWithPassword({email:$("authEmail").value.trim(),password:$("authPassword").value});if(error)msg(error.message,true);else await start();};
 
   }
+  function showSetPassword(){
+    $("loginGate").style.display="grid";$("appShell").style.display="none";
+    $("loginForm").innerHTML='<div class="brand"><i>Y</i> YOURSTOCKS</div><h1>Set your password</h1><p>Create a password for your invited department account.</p><label>New password<input id="newAccountPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="At least 8 characters"></label><label>Confirm password<input id="confirmAccountPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="Re-enter password"></label><button class="primary" type="submit">Save password and continue</button><small id="loginError" class="login-error"></small>';
+    $("loginForm").onsubmit=async e=>{
+      e.preventDefault();
+      const password=$("newAccountPassword").value;
+      if(password!==$("confirmAccountPassword").value)return msg("The passwords do not match.",true);
+      const {error}=await sb.auth.updateUser({password});
+      if(error)return msg(error.message,true);
+      history.replaceState(null,"",location.pathname+location.search);
+      await start();
+    };
+  }
   async function loadData(){
     const [p,c,d,l,q]=await Promise.all([
       sb.from("inventory_products").select("*").order("created_at",{ascending:false}),
@@ -338,5 +351,5 @@
   }
   const item=new URLSearchParams(location.search).get("item");
   if(item){publicView(item);return;}
-  showLogin();sb.auth.getSession().then(({data})=>{if(data.session)start().catch(e=>msg(e.message,true));});
+  showLogin();const inviteLink=/type=(invite|recovery)/i.test(location.hash);sb.auth.getSession().then(({data})=>{if(data.session){if(inviteLink)showSetPassword();else start().catch(e=>msg(e.message,true));}});
 })();
