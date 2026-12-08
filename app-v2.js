@@ -118,6 +118,25 @@
     if(deptField&&profile.role==="department_admin"){deptField.value=ownDept?.name||"";deptField.readOnly=true;}
     if(profile.role!=="staff")await loadAdminManagement();
     render();
+    await handleEmailAction();
+  }
+
+  async function handleEmailAction(){
+    const params=new URLSearchParams(location.search);
+    const action=params.get("emailAction"),id=params.get("requestId");
+    if(!action&&!id)return;
+    history.replaceState(null,"",location.pathname);
+    if(!id||!["approve","decline","checkout"].includes(action))return;
+    if(profile.role==="staff"){alert("Administrator access is required to process this request.");return;}
+    const request=requests.find(r=>String(r.id)===String(id));
+    if(!request){alert("This request is unavailable in your department or may have already been removed.");return;}
+    document.querySelector('[data-page="requests"]')?.click();
+    if(action==="approve")await approveRequest(id);
+    else if(action==="decline")await declineRequest(id);
+    else {
+      if(String(request.status)!=="Approved"){alert("This request must be approved before checkout can be recorded.");return;}
+      await checkoutApprovedRequest(id);
+    }
   }
 
   async function openMyProfile(){
