@@ -615,8 +615,12 @@
     await loadData();render();
   };
   $("logout").onclick=async()=>{await sb.auth.signOut();location.reload();};
-  document.querySelectorAll("[data-page]").forEach(b=>b.onclick=async()=>{document.querySelectorAll(".page").forEach(x=>x.classList.toggle("show",x.id===b.dataset.page));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));$("crumb").textContent=b.dataset.page[0].toUpperCase()+b.dataset.page.slice(1);if(["users","departments"].includes(b.dataset.page)&&profile.role!=="staff"){try{await loadAdminManagement();}catch(err){alert(err.message);}}});
-  $("menu").onclick=()=>$("side").classList.toggle("open");
+  function closeMobileMenu(){$("side").classList.remove("open");document.body.classList.remove("mobile-menu-open");$("menu").setAttribute("aria-expanded","false");}
+  document.querySelectorAll("[data-page]").forEach(b=>b.onclick=async()=>{document.querySelectorAll(".page").forEach(x=>x.classList.toggle("show",x.id===b.dataset.page));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));$("crumb").textContent=b.dataset.page[0].toUpperCase()+b.dataset.page.slice(1);closeMobileMenu();if(["users","departments"].includes(b.dataset.page)&&profile.role!=="staff"){try{await loadAdminManagement();}catch(err){alert(err.message);}}});
+  $("menu").setAttribute("aria-label","Open navigation menu");$("menu").setAttribute("aria-expanded","false");
+  $("menu").onclick=()=>{const open=!$("side").classList.contains("open");$("side").classList.toggle("open",open);document.body.classList.toggle("mobile-menu-open",open);$("menu").setAttribute("aria-expanded",String(open));};
+  document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMobileMenu();});
+  document.addEventListener("click",e=>{if(document.body.classList.contains("mobile-menu-open")&&!e.target.closest("#side")&&!e.target.closest("#menu"))closeMobileMenu();});
   function downloadProductsCsv(){
     const head=["Name","SKU","Serial Number","Category","Department","Location","Quantity","Condition","Availability","Description"];
     const rows=products.map(p=>[p.name,p.sku,p.serial_number,p.category,p.department,p.location,p.quantity,p.condition,state(p),p.description]);
