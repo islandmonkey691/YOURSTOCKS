@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const state = p => Number(p.quantity) < 1 ? "Unavailable" : "Available";
-  let products = [], categories = [], departments = [], departmentRecords = [], locations = [], requests = [], stockMovements = [], requestLoadError = "", profile = null, managedUsers = [];
+  let products = [], categories = [], departments = [], departmentRecords = [], locations = [], requests = [], damageReports = [], stockMovements = [], requestLoadError = "", damageLoadError = "", profile = null, managedUsers = [];
   const msg = (s, bad=false) => { const el=$("loginError"); if(el){el.textContent=s;el.style.color=bad?"#ff8f8f":"#69dca8";} };
   function showLogin(){
     $("loginGate").style.display="grid"; $("appShell").style.display="none";
@@ -27,29 +27,32 @@
     };
   }
   async function loadData(){
-    const [p,c,d,l,q,m]=await Promise.all([
+    const [p,c,d,l,q,m,dr]=await Promise.all([
       sb.from("inventory_products").select("*").order("created_at",{ascending:false}),
       sb.from("inventory_categories").select("name").order("name"),
       sb.from("inventory_departments").select("id,name").order("name"),
       sb.from("inventory_locations").select("name").order("name"),
       sb.from("inventory_requests").select("*").order("submitted_at",{ascending:false}),
-      sb.from("inventory_stock_movements").select("*,inventory_products(name,sku),inventory_departments(name)").order("created_at",{ascending:false}).limit(500)
+      sb.from("inventory_stock_movements").select("*,inventory_products(name,sku),inventory_departments(name)").order("created_at",{ascending:false}).limit(500),
+      sb.from("inventory_damage_reports").select("*").order("submitted_at",{ascending:false})
     ]);
-    for(const r of [p,c,d,l,q,m])if(r.error)throw r.error;
-    products=p.data||[];requests=q.data||[];stockMovements=m.data||[];requestLoadError=q.error?.message||"";categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies","Vehicles","Tools","Office Supplies","Appliances",...(c.data||[]).map(x=>x.name)])];departmentRecords=d.data||[];departments=departmentRecords.map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
+    for(const r of [p,c,d,l,q,m,dr])if(r.error)throw r.error;
+    products=p.data||[];requests=q.data||[];damageReports=dr.data||[];stockMovements=m.data||[];requestLoadError=q.error?.message||"";damageLoadError=dr.error?.message||"";categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies","Vehicles","Tools","Office Supplies","Appliances",...(c.data||[]).map(x=>x.name)])];departmentRecords=d.data||[];departments=departmentRecords.map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
   }
   document.addEventListener("click",e=>{
     const approve=e.target.closest("[data-approve-request]");
     const decline=e.target.closest("[data-decline-request]");
     const checkout=e.target.closest("[data-checkout-request]");
     const returned=e.target.closest("[data-return-request]");
-    const button=approve||decline||checkout||returned;
+    const damage=e.target.closest("[data-damage-status]");
+    const button=approve||decline||checkout||returned||damage;
     if(!button)return;
     e.preventDefault();button.disabled=true;
     const task=approve?approveRequest(approve.dataset.approveRequest)
       :decline?declineRequest(decline.dataset.declineRequest)
       :checkout?checkoutApprovedRequest(checkout.dataset.checkoutRequest)
-      :returnCheckedOutItem(returned.dataset.returnRequest);
+      :returned?returnCheckedOutItem(returned.dataset.returnRequest)
+      :updateDamageReport(damage.dataset.reportId,damage.dataset.damageStatus);
     Promise.resolve(task).catch(err=>msg(err.message||"Action failed.",true)).finally(()=>{button.disabled=false;});
   });
 
@@ -187,6 +190,16 @@
         : status==="Approved" ? '<button class="link" data-checkout-request="'+esc(r.id)+'">Record Checkout</button>' : "—";
       return '<tr><td><b>'+esc(r.item_name||"")+'</b><br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"")+" · "+esc(r.department||"")+'</small></td><td>'+esc(r.contact||"")+'</td><td>'+esc(r.purpose||"")+'<br><small>Requested checkout: '+esc(r.checkout_date||"—")+" · Due: "+esc(r.return_date||"—")+'</small></td><td>'+esc(r.submitted_at?new Date(r.submitted_at).toLocaleString():"—")+'</td><td><b>'+esc(status)+'</b><br><small>'+esc(r.reference||"")+'</small></td><td>'+actions+'</td></tr>';
     }).join("")||'<tr><td colspan="7">No requests have been submitted yet.</td></tr>';}
+    const damageBody=$("damageReportRows");
+    if(damageBody){
+      damageBody.innerHTML=damageLoadError?'<tr><td colspan="8">Could not load damage reports: '+esc(damageLoadError)+'</td></tr>':damageReports.map(r=>{
+        const status=String(r.status||"Pending");
+        const actions=profile.role==="staff"?"View only":status==="Pending"
+          ? '<button class="link" data-damage-status="Under Review" data-report-id="'+esc(r.id)+'">Start Review</button> <button class="link" data-damage-status="Resolved" data-report-id="'+esc(r.id)+'">Resolve</button> <button class="link" data-damage-status="Item Unusable" data-report-id="'+esc(r.id)+'">Mark Unusable</button>'
+          : status==="Under Review" ? '<button class="link" data-damage-status="Resolved" data-report-id="'+esc(r.id)+'">Resolve</button> <button class="link" data-damage-status="Item Unusable" data-report-id="'+esc(r.id)+'">Mark Unusable</button>' : esc(r.reviewed_by||"Reviewed");
+        return '<tr><td><b>'+esc(r.reference)+'</b><br><small>'+esc(r.submitted_at?new Date(r.submitted_at).toLocaleString():"—")+'</small></td><td><b>'+esc(r.item_name)+'</b><br><small>'+esc(r.sku)+'</small></td><td>'+esc(r.department)+'<br><small>'+esc(r.location)+'</small></td><td>'+esc(r.issue_type)+'<br><small>'+esc(r.severity)+'</small></td><td>'+esc(r.reporter_name)+'<br><small>'+esc(r.reporter_id||"—")+" · "+esc(r.contact)+'</small></td><td>'+esc(r.description)+'</td><td><b>'+esc(status)+'</b>'+(r.resolution_notes?'<br><small>'+esc(r.resolution_notes)+'</small>':"")+'</td><td>'+actions+'</td></tr>';
+      }).join("")||'<tr><td colspan="8">No damage reports have been submitted.</td></tr>';
+    }
     const checkoutBody=$("checkoutRows");
     if(checkoutBody){
       const records=requests.filter(r=>["Checked Out","Returned"].includes(String(r.status)));
@@ -313,6 +326,16 @@
     const {data,error}=await sb.rpc("record_inventory_checkout",{p_request_id:id});
     if(error)throw new Error("Checkout could not be recorded: "+error.message);
     await loadData();render();msg("Approved request checked out. Available quantity updated.");
+  }
+  async function updateDamageReport(id,nextStatus){
+    const report=damageReports.find(r=>String(r.id)===String(id));if(!report)return;
+    const note=nextStatus==="Under Review"?"":(prompt("Add resolution or follow-up notes (optional):",report.resolution_notes||"")??null);
+    if(note===null)return;
+    const patch={status:nextStatus,reviewed_by:profile.email||"YOURSTOCKS staff",reviewed_at:new Date().toISOString(),resolution_notes:note.trim()};
+    const {data,error}=await sb.from("inventory_damage_reports").update(patch).eq("id",id).select("id,status").maybeSingle();
+    if(error)throw new Error("Could not update damage report: "+error.message);
+    if(!data)throw new Error("The report was not updated. Check department permissions and refresh.");
+    await loadData();render();msg("Damage report "+report.reference+" updated to "+nextStatus+".");
   }
   async function returnCheckedOutItem(id){
     const condition=prompt("Condition on return (New, Good, Fair, Damaged, or Missing parts):","Good");
