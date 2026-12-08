@@ -191,13 +191,18 @@
         const deptProducts=products.filter(p=>(p.department||"Unassigned")===dept);
         const categorySections=categoryNames.map(category=>{
           const items=deptProducts.filter(p=>(p.category||"Uncategorized")===category).sort((x,y)=>String(x.sku||x.name).localeCompare(String(y.sku||y.name)));
-          return '<section class="panel" style="margin:12px 0;background:rgba(148,163,184,.045)"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h3 style="margin:0">'+esc(category)+'</h3><span class="muted">'+items.length+' individual item'+(items.length===1?'':'s')+'</span></div>'+(items.length?'<div class="tablewrap"><table><thead><tr><th>Item / SKU</th><th>Location</th><th>Quantity</th><th>Condition</th><th>Availability</th><th>Actions</th></tr></thead><tbody>'+items.map(p=>'<tr><td><b>'+esc(p.name)+'</b><br><small>'+esc(p.sku)+'</small></td><td>'+esc(p.location||"—")+'</td><td>'+Number(p.quantity||0)+'</td><td>'+esc(p.condition||"—")+'</td><td>'+statusBadge(state(p))+(p.maintenance_note&&p.maintenance_status==="Under Technical Repair"?'<br><small>'+esc(p.maintenance_note)+'</small>':'')+'</td><td><button class="link" data-qr="'+esc(p.id)+'">QR</button> '+(canManage?'<button class="link" data-edit="'+esc(p.id)+'">Edit</button> <button class="link" data-delete="'+esc(p.id)+'" style="color:#ff7777">Delete</button>':'View only')+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted" style="margin:12px 0 0">No items in this category for this department yet.</p>')+'</section>';
+          const availableCount=items.filter(p=>state(p)==="Available").length;
+          const repairCount=items.filter(p=>state(p)==="Under Technical Repair").length;
+          const unavailableCount=items.filter(p=>state(p)==="Unavailable").length;
+          return '<section class="panel" style="margin:12px 0;background:rgba(148,163,184,.045)"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h3 style="margin:0">'+esc(category)+'</h3><span class="muted">'+items.length+' individual item'+(items.length===1?'':'s')+'</span></div>'+(items.length?'<div class="tablewrap"><table><thead><tr><th>Item / SKU</th><th>Location</th><th>Quantity</th><th>Condition</th><th>Availability</th></tr></thead><tbody>'+items.map(p=>'<tr><td><b>'+esc(p.name)+'</b><br><small>'+esc(p.sku)+'</small></td><td>'+esc(p.location||"—")+'</td><td>'+Number(p.quantity||0)+'</td><td>'+esc(p.condition||"—")+'</td><td>'+statusBadge(state(p))+(p.maintenance_note&&p.maintenance_status==="Under Technical Repair"?'<br><small>'+esc(p.maintenance_note)+'</small>':'')+'</td><td><button class="link" data-qr="'+esc(p.id)+'">QR</button> '+(canManage?'<button class="link" data-edit="'+esc(p.id)+'">Edit</button> <button class="link" data-delete="'+esc(p.id)+'" style="color:#ff7777">Delete</button>':'View only')+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted" style="margin:12px 0 0">No items in this category for this department yet.</p>')+'</section>';
         }).join("");
         return '<section class="panel" style="margin:14px 0"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">'+esc(dept)+'</h2><span class="muted">'+deptProducts.length+' total item records</span></div>'+categorySections+'</section>';
       }).join("")||'<p class="muted">No departments or inventory items have been added yet.</p>';
     }
     document.querySelectorAll("[data-qr]").forEach(b=>b.onclick=()=>showQr(b.dataset.qr));
     const printAllButton=$("printAllQr");if(printAllButton)printAllButton.onclick=printAllQrs;
+    const printListButton=$("printProductList");if(printListButton)printListButton.onclick=printProductList;
+    const downloadButton=$("downloadProducts");if(downloadButton)downloadButton.onclick=downloadProductsCsv;
     const addButton=$("add");if(addButton)addButton.style.display=canManage?"":"none";
     ["addcat","addloc","directCheckoutOpen"].forEach(id=>{const el=$(id);if(el)el.style.display=canManage?"":"none";});
     document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>edit(b.dataset.edit));
@@ -579,7 +584,18 @@
   $("logout").onclick=async()=>{await sb.auth.signOut();location.reload();};
   document.querySelectorAll("[data-page]").forEach(b=>b.onclick=async()=>{document.querySelectorAll(".page").forEach(x=>x.classList.toggle("show",x.id===b.dataset.page));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));$("crumb").textContent=b.dataset.page[0].toUpperCase()+b.dataset.page.slice(1);if(["users","departments"].includes(b.dataset.page)&&profile.role!=="staff"){try{await loadAdminManagement();}catch(err){alert(err.message);}}});
   $("menu").onclick=()=>$("side").classList.toggle("open");
-  $("export").onclick=()=>{const head=["Name","SKU","Serial Number","Category","Department","Location","Quantity","Condition","Description"];const rows=products.map(p=>[p.name,p.sku,p.serial_number,p.category,p.department,p.location,p.quantity,p.condition,p.description]);const csv=[head,...rows].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="yourstocks-assets.csv";a.click();URL.revokeObjectURL(a.href);};
+  function downloadProductsCsv(){
+    const head=["Name","SKU","Serial Number","Category","Department","Location","Quantity","Condition","Availability","Description"];
+    const rows=products.map(p=>[p.name,p.sku,p.serial_number,p.category,p.department,p.location,p.quantity,p.condition,state(p),p.description]);
+    const csv=[head,...rows].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+    const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));
+    const a=document.createElement("a");a.href=url;a.download="YOURSTOCKS-Inventory-Items-"+new Date().toISOString().slice(0,10)+".csv";a.click();URL.revokeObjectURL(url);
+  }
+  function printProductList(){
+    const body=products.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.category)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.location)+'</td><td>'+Number(p.quantity||0)+'</td><td>'+esc(p.condition||"")+'</td><td>'+esc(state(p))+'</td></tr>').join("");
+    const w=window.open("","_blank");if(!w)return alert("Please allow pop-ups to print the inventory list.");
+    w.document.write('<!doctype html><html><head><title>YOURSTOCKS Inventory Items</title><style>body{font:12px Arial;margin:24px;color:#111}h1{font-size:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:7px;text-align:left}th{background:#eee}@media print{body{margin:12mm}}</style></head><body><h1>YOURSTOCKS · All Inventory Items</h1><p>Generated: '+new Date().toLocaleString()+' · Records: '+products.length+'</p><table><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Department</th><th>Location</th><th>Qty</th><th>Condition</th><th>Status</th></tr></thead><tbody>'+(body||'<tr><td colspan="8">No inventory records.</td></tr>')+'</tbody></table><script>window.onload=()=>window.print();<\/script></body></html>');w.document.close();
+  }
   async function publicView(skuValue){
     document.body.innerHTML='<main style="max-width:680px;margin:30px auto;padding:20px;color:#edf3ff;font:16px system-ui"><h1>YOURSTOCKS · PUBLIC ITEM LOOKUP</h1><p>Loading item details…</p></main>';
     let {data:p,error}=await sb.from("inventory_products").select("id,name,sku,legacy_sku,serial_number,category,department,department_id,location,quantity,condition,description,borrowable,maintenance_status,maintenance_note,maintenance_updated_at").eq("sku",skuValue).eq("public_visible",true).maybeSingle();
