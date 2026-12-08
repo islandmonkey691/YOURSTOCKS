@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const state = p => Number(p.quantity) < 1 ? "Unavailable" : "Available";
-  let products = [], categories = [], departments = [], departmentRecords = [], locations = [], requests = [], requestLoadError = "", profile = null, managedUsers = [];
+  let products = [], categories = [], departments = [], departmentRecords = [], locations = [], requests = [], stockMovements = [], requestLoadError = "", profile = null, managedUsers = [];
   const msg = (s, bad=false) => { const el=$("loginError"); if(el){el.textContent=s;el.style.color=bad?"#ff8f8f":"#69dca8";} };
   function showLogin(){
     $("loginGate").style.display="grid"; $("appShell").style.display="none";
@@ -27,15 +27,15 @@
     };
   }
   async function loadData(){
-    const [p,c,d,l,q]=await Promise.all([
+    const [p,c,d,l,q,m]=await Promise.all([
       sb.from("inventory_products").select("*").order("created_at",{ascending:false}),
       sb.from("inventory_categories").select("name").order("name"),
       sb.from("inventory_departments").select("id,name").order("name"),
       sb.from("inventory_locations").select("name").order("name"),
       sb.from("inventory_requests").select("*").order("submitted_at",{ascending:false})
     ]);
-    for(const r of [p,c,d,l,q])if(r.error)throw r.error;
-    products=p.data||[];requests=q.data||[];requestLoadError=q.error?.message||"";categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies","Vehicles","Tools","Office Supplies","Appliances",...(c.data||[]).map(x=>x.name)])];departmentRecords=d.data||[];departments=departmentRecords.map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
+    for(const r of [p,c,d,l,q,m])if(r.error)throw r.error;
+    products=p.data||[];requests=q.data||[];stockMovements=m.data||[];requestLoadError=q.error?.message||"";categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies","Vehicles","Tools","Office Supplies","Appliances",...(c.data||[]).map(x=>x.name)])];departmentRecords=d.data||[];departments=departmentRecords.map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
   }
   document.addEventListener("click",e=>{
     const approve=e.target.closest("[data-approve-request]");
@@ -153,9 +153,72 @@
         return '<tr><td>'+esc(r.reference||"—")+'<br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.item_name||"")+'</td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"—")+' · '+esc(r.department||"—")+'</small></td><td>'+esc(r.checked_out_at?new Date(r.checked_out_at).toLocaleString():"—")+'<br><small>By: '+esc(r.checked_out_by||"—")+'</small></td><td>'+esc(r.return_date||"—")+'</td><td>'+esc(r.returned_at?new Date(r.returned_at).toLocaleString():"—")+'<br><small>Received: '+esc(r.received_by||"—")+'</small></td><td><b>'+esc(status)+'</b></td><td>'+action+'</td></tr>';
       }).join("")||'<tr><td colspan="8">No checkout records yet. Use Direct Checkout or record checkout after approving a request.</td></tr>';
     }
+    const ownDepartment=departmentRecords.find(d=>d.id===profile.department_id);
+    for(const [selectId,quantityLabel] of [["inProduct","available"],["outProduct","available"]]){
+      const select=$(selectId);
+      if(select){
+        const eligible=products.filter(p=>profile.role==="system_admin"||p.department_id===profile.department_id);
+        select.innerHTML='<option value="">Select an inventory item</option>'+eligible.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+esc(p.sku)+' · '+Number(p.quantity)+' in stock</option>').join("");
+      }
+    }
+    if($("inDepartment"))$("inDepartment").value=ownDepartment?.name||"All departments";
+    if($("outDepartment"))$("outDepartment").value=ownDepartment?.name||"All departments";
+    const movementRows=$("stockMovementRows");
+    if(movementRows){
+      movementRows.innerHTML=stockMovements.map(t=>{
+        const product=Array.isArray(t.inventory_products)?t.inventory_products[0]:t.inventory_products;
+        const dept=Array.isArray(t.inventory_departments)?t.inventory_departments[0]:t.inventory_departments;
+        const actor=Array.isArray(t.inventory_profiles)?t.inventory_profiles[0]:t.inventory_profiles;
+        return '<tr><td>'+esc(new Date(t.created_at).toLocaleString())+'</td><td><b style="color:'+(t.movement_type==="stock_in"?"#4bd49a":"#ffb45d")+'">'+(t.movement_type==="stock_in"?"＋ Stock In":"− Stock Out")+'</b></td><td>'+esc(product?.name||"Deleted item")+'<br><small>'+esc(product?.sku||"")+'</small></td><td>'+esc(t.quantity)+'</td><td>'+esc(dept?.name||"")+'</td><td>'+esc(actor?.email||"")+'</td><td>'+esc(t.reference_note||"—")+'</td></tr>';
+      }).join("")||'<tr><td colspan="7">No stock movements recorded yet.</td></tr>';
+    }
     const directProduct=$("directProduct");
     if(directProduct)directProduct.innerHTML=products.filter(p=>Number(p.quantity)>0&&p.borrowable).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+esc(p.sku)+' ('+Number(p.quantity)+' available)</option>').join("")||'<option value="">No borrowable items available</option>';
   }
+  async function submitStockMovement(formId,type){
+    const form=$(formId);if(!form)return;
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const productId=$(type==="stock_in"?"inProduct":"outProduct").value;
+      const quantity=Number($(type==="stock_in"?"inQuantity":"outQuantity").value);
+      const note=$(type==="stock_in"?"inNote":"outNote").value.trim();
+      if(!productId)return alert("Please select an inventory item.");
+      if(!Number.isSafeInteger(quantity)||quantity<1)return alert("Enter a whole-number quantity greater than zero.");
+      const button=form.querySelector('button[type="submit"]');button.disabled=true;
+      try{
+        const {error}=await sb.rpc("record_inventory_stock_movement",{
+          p_product_id:productId,p_movement_type:type,p_quantity:quantity,p_reference_note:note
+        });
+        if(error)throw new Error(error.message);
+        form.reset();
+        await loadData();render();
+        msg(type==="stock_in"?"Stock In saved. Inventory quantity increased.":"Stock Out saved. Inventory quantity decreased.");
+      }catch(err){alert("Could not record "+(type==="stock_in"?"Stock In":"Stock Out")+": "+err.message);}
+      finally{button.disabled=false;}
+    };
+  }
+  submitStockMovement("inForm","stock_in");
+  submitStockMovement("outForm","stock_out");
+  function stockLogCsv(){
+    const headers=["Date","Movement Type","Item","SKU","Quantity","Department","Recorded By","Reference / Note"];
+    const rows=stockMovements.map(t=>{
+      const p=Array.isArray(t.inventory_products)?t.inventory_products[0]:t.inventory_products;
+      const d=Array.isArray(t.inventory_departments)?t.inventory_departments[0]:t.inventory_departments;
+      const a=Array.isArray(t.inventory_profiles)?t.inventory_profiles[0]:t.inventory_profiles;
+      return [t.created_at,t.movement_type==="stock_in"?"Stock In":"Stock Out",p?.name,p?.sku,t.quantity,d?.name,a?.email,t.reference_note];
+    });
+    const csv=[headers,...rows].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
+    const blob=new Blob(["\\uFEFF",csv],{type:"text/csv;charset=utf-8"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="YOURSTOCKS-Stock-Movement-Log-"+new Date().toISOString().slice(0,10)+".csv";a.click();URL.revokeObjectURL(url);
+  }
+  function printStockLog(){
+    const rows=$("stockMovementRows")?.innerHTML||"";
+    const w=window.open("","_blank");if(!w)return alert("Please allow pop-ups to print the Stock Movement Log.");
+    w.document.write('<!doctype html><html><head><title>YOURSTOCKS Stock Movement Log</title><style>body{font:12px Arial;margin:24px}h1{font-size:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:7px;text-align:left}th{background:#eee}@media print{body{margin:12mm}}</style></head><body><h1>YOURSTOCKS · Stock Movement Log</h1><p>Generated: '+new Date().toLocaleString()+'</p><table><thead><tr><th>Date & Time</th><th>Type</th><th>Item / SKU</th><th>Quantity</th><th>Department</th><th>Recorded By</th><th>Reference / Note</th></tr></thead><tbody>'+rows+'</tbody></table><script>window.onload=()=>window.print();<\\/script></body></html>');w.document.close();
+  }
+  $("downloadStockLog").onclick=stockLogCsv;
+  $("printStockLog").onclick=printStockLog;
+
   function categoryCode(category){
     const words=String(category||"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase().match(/[A-Z0-9]+/g)||[];
     const joined=words.join(" ");
