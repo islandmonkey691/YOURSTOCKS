@@ -232,14 +232,6 @@
   $("exportReportCsv").onclick=reportCsv;
   $("printInventoryReport").onclick=printInventoryReport;
   function render(){
-    $("shortcutProducts").textContent=products.length;
-    $("shortcutCategories").textContent=new Set(products.map(p=>p.category).filter(Boolean)).size;
-    $("shortcutLocations").textContent=new Set(products.map(p=>p.location).filter(Boolean)).size;
-    $("shortcutStockIn").textContent=stockMovements.filter(t=>t.movement_type==="stock_in").reduce((n,t)=>n+Number(t.quantity||0),0);
-    $("shortcutStockOut").textContent=stockMovements.filter(t=>t.movement_type==="stock_out").reduce((n,t)=>n+Number(t.quantity||0),0);
-    $("shortcutRequests").textContent=requests.filter(r=>String(r.status||"Pending")==="Pending").length;
-    $("shortcutCheckouts").textContent=requests.filter(r=>String(r.status)==="Checked Out").length;
-    $("shortcutDamage").textContent=damageReports.filter(r=>String(r.status||"Pending")!=="Resolved").length;
     // Category dashboard: current on-hand units plus active checked-out units.
     const checkedOut=requests.filter(r=>String(r.status)==="Checked Out");
     const categoryStats=new Map();
