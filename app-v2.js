@@ -112,6 +112,51 @@
       alert(result.warning||("Department created: "+result.department.name+(result.invitation?" · Invitation sent to "+result.invitation.email:"")));
     }catch(err){alert("Could not create department: "+err.message);}
   };
+
+  function reportProducts(){
+    return products.filter(p=>
+      (!$("reportDepartment")?.value||p.department_id===$("reportDepartment").value) &&
+      (!$("reportLocation")?.value||String(p.location||"") === $("reportLocation").value) &&
+      (!$("reportCategory")?.value||String(p.category||"") === $("reportCategory").value)
+    );
+  }
+  function reportCsv(){
+    const rows=reportProducts();
+    const headers=["Product","SKU","Category","Department","Location","Asset Records","Quantity","Unit Cost","Total Value","Condition","Status"];
+    const values=rows.map(p=>[p.name,p.sku,p.category,p.department,p.location,1,p.quantity,p.unit_cost,Number(p.unit_cost||0)*Number(p.quantity||0),p.condition,state(p)]);
+    const csv=[headers,...values].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
+    const a=document.createElement("a");const url=URL.createObjectURL(new Blob(["\\uFEFF",csv],{type:"text/csv;charset=utf-8"}));a.href=url;a.download="YOURSTOCKS-Inventory-Report-"+new Date().toISOString().slice(0,10)+".csv";a.click();URL.revokeObjectURL(url);
+  }
+  function printInventoryReport(){
+    const rows=reportProducts();
+    const escCell=v=>esc(v);
+    const body=rows.map(p=>"<tr><td>"+escCell(p.name)+"</td><td>"+escCell(p.sku)+"</td><td>"+escCell(p.category)+"</td><td>"+escCell(p.department)+"</td><td>"+escCell(p.location)+"</td><td>"+Number(p.quantity||0)+"</td><td>"+escCell(p.condition)+"</td><td>"+new Intl.NumberFormat(undefined,{style:"currency",currency:"USD"}).format(Number(p.unit_cost||0)*Number(p.quantity||0))+"</td></tr>").join("");
+    const w=window.open("","_blank");if(!w)return alert("Please allow pop-ups to print the inventory report.");
+    w.document.write('<!doctype html><html><head><title>YOURSTOCKS Inventory Report</title><style>body{font:12px Arial;margin:24px;color:#111}h1{font-size:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:7px;text-align:left}th{background:#eee}@media print{body{margin:12mm}}</style></head><body><h1>YOURSTOCKS · Inventory Report</h1><p>Generated: '+new Date().toLocaleString()+' · Records: '+rows.length+'</p><table><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Department</th><th>Location</th><th>Qty</th><th>Condition</th><th>Total Value</th></tr></thead><tbody>'+(body||'<tr><td colspan="8">No inventory records match these filters.</td></tr>')+'</tbody></table><script>window.onload=()=>window.print();<\\/script></body></html>');w.document.close();
+  }
+  function renderInventoryReport(){
+    const deptSelect=$("reportDepartment"),locSelect=$("reportLocation"),catSelect=$("reportCategory");
+    if(!deptSelect||!locSelect||!catSelect)return;
+    const keep=[deptSelect.value,locSelect.value,catSelect.value];
+    const visibleDepartments=[...new Map(products.map(p=>[p.department_id||p.department,{id:p.department_id||p.department,name:p.department||"Unassigned"}])).values()].sort((a,b)=>a.name.localeCompare(b.name));
+    const visibleLocations=[...new Set(products.map(p=>String(p.location||"Unassigned")))].sort();
+    const visibleCategories=[...new Set(products.map(p=>String(p.category||"Uncategorized")))].sort();
+    deptSelect.innerHTML='<option value="">All departments</option>'+visibleDepartments.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+'</option>').join("");
+    locSelect.innerHTML='<option value="">All locations</option>'+visibleLocations.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join("");
+    catSelect.innerHTML='<option value="">All categories</option>'+visibleCategories.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join("");
+    if(visibleDepartments.some(d=>String(d.id)===keep[0]))deptSelect.value=keep[0];
+    if(visibleLocations.includes(keep[1]))locSelect.value=keep[1];
+    if(visibleCategories.includes(keep[2]))catSelect.value=keep[2];
+    const rows=reportProducts(), count=rows.length, qty=rows.reduce((n,p)=>n+Number(p.quantity||0),0), value=rows.reduce((n,p)=>n+Number(p.unit_cost||0)*Number(p.quantity||0),0);
+    const money=n=>new Intl.NumberFormat(undefined,{style:"currency",currency:"USD"}).format(n);
+    const groups=(key)=>{const map=new Map();rows.forEach(p=>{const k=String(p[key]||"Unassigned");const x=map.get(k)||{name:k,assets:0,qty:0,value:0};x.assets++;x.qty+=Number(p.quantity||0);x.value+=Number(p.unit_cost||0)*Number(p.quantity||0);map.set(k,x);});return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name));};
+    const byDept=groups("department"),byLocation=groups("location"),byCategory=groups("category");
+    const table=(items,first)=>'<div class="tablewrap"><table><thead><tr><th>'+first+'</th><th>Separate Assets</th><th>Total Quantity</th><th>Inventory Value</th></tr></thead><tbody>'+(items.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+x.assets+'</td><td>'+x.qty+'</td><td>'+money(x.value)+'</td></tr>').join("")||'<tr><td colspan="4">No matching records.</td></tr>')+'</tbody></table></div>';
+    $("summary").innerHTML='<div class="stats report-stats"><article><label>Separate Assets</label><strong>'+count+'</strong><small>Matching product records</small></article><article><label>Total Quantity</label><strong>'+qty+'</strong><small>Units currently recorded</small></article><article><label>Inventory Value</label><strong>'+money(value)+'</strong><small>Quantity × unit cost</small></article><article><label>Categories</label><strong>'+byCategory.length+'</strong><small>Categories represented</small></article></div><div class="report-grid"><article class="panel"><h3>By Department</h3>'+table(byDept,"Department")+'</article><article class="panel"><h3>By Location</h3>'+table(byLocation,"Location")+'</article><article class="panel"><h3>By Category</h3>'+table(byCategory,"Category")+'</article></div><article class="panel report-products"><h3>Product-by-Product Summary</h3><p>Each row is one separately tracked asset. Filter above to narrow the report.</p><div class="tablewrap"><table><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Department</th><th>Location</th><th>Qty</th><th>Condition</th><th>Total Value</th></tr></thead><tbody>'+(rows.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.category)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.location)+'</td><td>'+Number(p.quantity||0)+'</td><td>'+esc(p.condition)+'</td><td>'+money(Number(p.unit_cost||0)*Number(p.quantity||0))+'</td></tr>').join("")||'<tr><td colspan="8">No matching inventory records.</td></tr>')+'</tbody></table></div></article>';
+  }
+  ["reportDepartment","reportLocation","reportCategory"].forEach(id=>{const el=$(id);if(el)el.addEventListener("change",renderInventoryReport);});
+  $("exportReportCsv").onclick=reportCsv;
+  $("printInventoryReport").onclick=printInventoryReport;
   function render(){
     $("total").textContent=products.length;
     $("value").textContent=new Intl.NumberFormat(undefined,{style:"currency",currency:"USD"}).format(products.reduce((a,p)=>a+Number(p.unit_cost||0)*Number(p.quantity||0),0));
@@ -133,7 +178,7 @@
     $("locationOptions").innerHTML=locations.map(x=>'<option value="'+esc(x)+'">').join("");
     $("catlist").innerHTML=categories.map(x=>'<div class="catline">'+esc(x)+'</div>').join("");
     $("loclist").innerHTML=locations.map(x=>'<div class="catline">'+esc(x)+'</div>').join("");
-    $("summary").textContent=products.length+" separately tracked assets · Shared Supabase inventory.";
+    renderInventoryReport();
     const reqBody=$("reqrows");
     if(reqBody){reqBody.innerHTML=requestLoadError?'<tr><td colspan="7">Could not load requests: '+esc(requestLoadError)+'</td></tr>':requests.map(r=>{
       const status=String(r.status||"Pending");
