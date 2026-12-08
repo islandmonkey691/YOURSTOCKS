@@ -169,6 +169,23 @@
     $("low").innerHTML=products.filter(p=>Number(p.quantity)<=Number(p.reorder_level)).map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+state(p)+'</td></tr>').join("")||'<tr><td colspan="5">No low-stock items.</td></tr>';
     const canManage=profile.role!=="staff";
     $("rows").innerHTML=products.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.category)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+state(p)+'</td><td><button class="link" data-qr="'+p.id+'">QR</button></td><td>'+(canManage?'<button class="link" data-edit="'+p.id+'">Edit</button> <button class="link" data-delete="'+p.id+'" style="color:#ff7777">Delete</button>':'View only')+'</td></tr>').join("");
+    const groupedRoot=$("departmentCategoryGroups");
+    if(groupedRoot){
+      const deptNames=[...new Set([
+        ...departmentRecords.map(d=>d.name).filter(Boolean),
+        ...departments.filter(Boolean),
+        ...products.map(p=>p.department||"Unassigned")
+      ])].sort((x,y)=>String(x).localeCompare(String(y)));
+      const categoryNames=[...new Set([...categories.filter(Boolean),...products.map(p=>p.category||"Uncategorized")])].sort((x,y)=>String(x).localeCompare(String(y)));
+      groupedRoot.innerHTML=deptNames.map(dept=>{
+        const deptProducts=products.filter(p=>(p.department||"Unassigned")===dept);
+        const categorySections=categoryNames.map(category=>{
+          const items=deptProducts.filter(p=>(p.category||"Uncategorized")===category).sort((x,y)=>String(x.sku||x.name).localeCompare(String(y.sku||y.name)));
+          return '<section class="panel" style="margin:12px 0;background:rgba(148,163,184,.045)"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h3 style="margin:0">'+esc(category)+'</h3><span class="muted">'+items.length+' individual item'+(items.length===1?'':'s')+'</span></div>'+(items.length?'<div class="tablewrap"><table><thead><tr><th>Item / SKU</th><th>Location</th><th>Quantity</th><th>Condition</th><th>Availability</th><th>Actions</th></tr></thead><tbody>'+items.map(p=>'<tr><td><b>'+esc(p.name)+'</b><br><small>'+esc(p.sku)+'</small></td><td>'+esc(p.location||"—")+'</td><td>'+Number(p.quantity||0)+'</td><td>'+esc(p.condition||"—")+'</td><td>'+esc(state(p))+(p.maintenance_note&&p.maintenance_status==="Under Technical Repair"?'<br><small>'+esc(p.maintenance_note)+'</small>':'')+'</td><td><button class="link" data-qr="'+esc(p.id)+'">QR</button> '+(canManage?'<button class="link" data-edit="'+esc(p.id)+'">Edit</button> <button class="link" data-delete="'+esc(p.id)+'" style="color:#ff7777">Delete</button>':'View only')+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted" style="margin:12px 0 0">No items in this category for this department yet.</p>')+'</section>';
+        }).join("");
+        return '<section class="panel" style="margin:14px 0"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">'+esc(dept)+'</h2><span class="muted">'+deptProducts.length+' total item records</span></div>'+categorySections+'</section>';
+      }).join("")||'<p class="muted">No departments or inventory items have been added yet.</p>';
+    }
     document.querySelectorAll("[data-qr]").forEach(b=>b.onclick=()=>showQr(b.dataset.qr));
     const printAllButton=$("printAllQr");if(printAllButton)printAllButton.onclick=printAllQrs;
     const addButton=$("add");if(addButton)addButton.style.display=canManage?"":"none";
