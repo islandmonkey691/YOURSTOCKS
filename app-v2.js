@@ -266,22 +266,21 @@
   $("printStockLog").onclick=printStockLog;
 
   function categoryCode(category){
-    // Normalize category labels consistently, including legacy labels and extra whitespace.
-    const normalized=String(category??"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim();
-    const key=normalized.replace(/\\s+/g," ");
-    const compact=key.replace(/ /g,"");
-    const aliases={
-      EL:["ELECTRONICS","ELECTRONIC","COMPUTER","COMPUTERS"],
-      EQ:["EQUIPMENT"],
-      AST:["ASSET","ASSETS"],
-      FUR:["FURNITURE"],
-      SUP:["SUPPLY","SUPPLIES"],
-      VEH:["VEHICLE","VEHICLES"],
-      TLS:["TOOL","TOOLS"],
-      OS:["OFFICESUPPLY","OFFICESUPPLIES"],
-      APP:["APPLIANCE","APPLIANCES"]
+    // Compare category names without spaces, punctuation, or case differences.
+    const key=String(category??"").trim().toLowerCase().replace(/[^a-z0-9]/g,"");
+    const codes={
+      electronics:"EL",electronic:"EL",computer:"EL",computers:"EL",
+      equipment:"EQ",
+      asset:"AST",assets:"AST",
+      furniture:"FUR",
+      supply:"SUP",supplies:"SUP",
+      vehicle:"VEH",vehicles:"VEH",
+      tool:"TLS",tools:"TLS",
+      officesupply:"OS",officesupplies:"OS",
+      appliance:"APP",appliances:"APP"
     };
-    for(const [code,names] of Object.entries(aliases))if(names.includes(compact))return code;
+    const code=codes[key];
+    if(code)return code;
     throw new Error("Unsupported category: "+String(category||"(blank)")+". Choose Electronics, Equipment, Assets, Furniture, Supplies, Vehicles, Tools, Office Supplies, or Appliances.");
   }
   async function nextSkus(category,count){
