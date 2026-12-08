@@ -54,7 +54,7 @@
     const c=colors[tone];
     return '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;background:'+c[0]+';color:'+c[1]+';border:1px solid '+c[2]+';font-size:12px;font-weight:700;white-space:nowrap"><span style="width:7px;height:7px;border-radius:50%;background:'+c[2]+'"></span>'+esc(value||"Unknown")+'</span>';
   }
-  let products = [], categories = [], departments = [], departmentRecords = [], locations = [], requests = [], damageReports = [], stockMovements = [], requestLoadError = "", damageLoadError = "", profile = null, managedUsers = [];
+  let products = [], categories = [], departments = [], departmentRecords = [], locations = [], requests = [], damageReports = [], stockMovements = [], requestLoadError = "", damageLoadError = "", profile = null, managedUsers = [], profileNameByEmail = new Map();
   const msg = (s, bad=false) => { const el=$("loginError"); if(el){el.textContent=s;el.style.color=bad?"#ff8f8f":"#69dca8";} };
   function showLogin(){
     $("loginGate").style.display="grid"; $("appShell").style.display="none";
@@ -199,6 +199,7 @@
       const ids=managedUsers.map(u=>u.user_id).filter(Boolean);
       const {data:profiles}=ids.length?await sb.from("inventory_profiles").select("user_id,display_name").in("user_id",ids):{data:[]};
       const profileMap=new Map((profiles||[]).map(p=>[p.user_id,p]));
+      profileNameByEmail=new Map(managedUsers.map(u=>[String(u.email||"").toLowerCase(),profileMap.get(u.user_id)?.display_name||"Administrator"]).filter(([email])=>email));
       userRows.innerHTML=managedUsers.map(u=>'<tr><td>'+esc(profileMap.get(u.user_id)?.display_name||"Profile not set")+'</td><td>'+esc(u.inventory_departments?.name||"System-wide")+'</td><td>'+esc(u.role.replaceAll("_"," "))+'</td></tr>').join("")||'<tr><td colspan="3">No user accounts found.</td></tr>';
     }
     const deptSelect=$("inviteDepartment");
@@ -229,6 +230,7 @@
     }catch(err){alert("Could not create department: "+err.message);}
   };
 
+  function actorDisplayName(value){const key=String(value||"").trim().toLowerCase();if(!key)return "—";if(profile?.email&&key===String(profile.email).toLowerCase())return profile.display_name||"Administrator";return profileNameByEmail.get(key)||"Administrator";}
   function reportProducts(){
     return products.filter(p=>
       (!$("reportDepartment")?.value||p.department_id===$("reportDepartment").value) &&
@@ -396,7 +398,7 @@
       movementRows.innerHTML=stockMovements.map(t=>{
         const product=Array.isArray(t.inventory_products)?t.inventory_products[0]:t.inventory_products;
         const dept=Array.isArray(t.inventory_departments)?t.inventory_departments[0]:t.inventory_departments;
-        const actor=t.performed_by_email;
+        const actor=actorDisplayName(t.performed_by_email);
         const canDelete=profile.role==="system_admin"||(profile.role==="department_admin"&&String(t.department_id||"")===String(profile.department_id||""));
         return '<tr><td>'+esc(new Date(t.created_at).toLocaleString())+'</td><td><b style="color:'+(t.movement_type==="stock_in"?"#4bd49a":"#ffb45d")+'">'+(t.movement_type==="stock_in"?"＋ Stock In":"− Stock Out")+'</b></td><td>'+esc(product?.name||"Deleted item")+'<br><small>'+esc(product?.sku||"")+'</small></td><td>'+esc(t.quantity)+'</td><td>'+esc(dept?.name||"")+'</td><td>'+esc(actor||"")+'</td><td>'+esc(t.reference_note||"—")+'</td><td>'+(canDelete?'<button type="button" class="link" data-delete-movement="'+esc(t.id)+'" style="color:#ff7777">Delete</button>':'—')+'</td></tr>';
       }).join("")||'<tr><td colspan="8">No stock movements recorded yet.</td></tr>';
@@ -443,7 +445,7 @@
     const rows=stockMovements.map(t=>{
       const p=Array.isArray(t.inventory_products)?t.inventory_products[0]:t.inventory_products;
       const d=Array.isArray(t.inventory_departments)?t.inventory_departments[0]:t.inventory_departments;
-      const a=t.performed_by_email;
+      const a=actorDisplayName(t.performed_by_email);
       return [t.created_at,t.movement_type==="stock_in"?"Stock In":"Stock Out",p?.name,p?.sku,t.quantity,d?.name,a,t.reference_note];
     });
     const csv=[headers,...rows].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
@@ -539,7 +541,7 @@
       if(productError)throw new Error("Could not update the item's maintenance status: "+productError.message);
       if(!productData)throw new Error("The item was not updated. Check department permissions and refresh.");
     }
-    const patch={status:nextStatus,reviewed_by:profile.email||"YOURSTOCKS staff",reviewed_at:now,resolution_notes:note.trim()};
+    const patch={status:nextStatus,reviewed_by:profile.display_name||"Administrator",reviewed_at:now,resolution_notes:note.trim()};
     const {data,error}=await sb.from("inventory_damage_reports").update(patch).eq("id",id).select("id,status").maybeSingle();
     if(error||!data){
       if((isRepairing||isMarkingRepaired)&&previousProduct){
@@ -630,9 +632,9 @@
     const body=rows.map(r=>'<tr>'+
       '<td>'+escCell(r.reference)+'</td><td>'+escCell(r.sku)+'<br>'+escCell(r.item_name)+'</td>'+
       '<td>'+escCell(r.requester_name)+'<br>ID: '+escCell(r.requester_id)+'<br>'+escCell(r.department)+'</td>'+
-      '<td>'+escCell(r.checked_out_at?new Date(r.checked_out_at).toLocaleDateString():"")+'<br>By: '+escCell(r.checked_out_by)+'</td>'+
+      '<td>'+escCell(r.checked_out_at?new Date(r.checked_out_at).toLocaleDateString():"")+'<br>By: '+escCell(actorDisplayName(r.checked_out_by))+'</td>'+
       '<td>'+escCell(r.return_date)+'</td>'+
-      '<td>'+escCell(r.returned_at?new Date(r.returned_at).toLocaleDateString():"")+'<br>By: '+escCell(r.received_by)+'</td>'+
+      '<td>'+escCell(r.returned_at?new Date(r.returned_at).toLocaleDateString():"")+'<br>By: '+escCell(actorDisplayName(r.received_by))+'</td>'+
       '<td>'+escCell(r.status)+'</td><td>'+escCell(r.return_condition||"Pending")+'<br>'+escCell(r.return_notes||"")+'</td></tr>').join("");
     const w=window.open("","_blank");
     if(!w)return msg("Allow pop-ups to print the Checkout & Return Log.",true);
@@ -647,7 +649,7 @@
   function downloadCheckoutLogCsv(){
     const rows=checkoutLogRows();
     const headers=["Reference","SKU","Item","Borrower","Borrower ID","Department","Contact","Purpose","Checkout Date","Checked Out By","Due Date","Return Date","Received By","Status","Return Condition","Return Notes"];
-    const values=rows.map(r=>[r.reference,r.sku,r.item_name,r.requester_name,r.requester_id,r.department,r.contact,r.purpose,r.checked_out_at?new Date(r.checked_out_at).toLocaleString():"",r.checked_out_by,r.return_date,r.returned_at?new Date(r.returned_at).toLocaleString():"",r.received_by,r.status,r.return_condition,r.return_notes]);
+    const values=rows.map(r=>[r.reference,r.sku,r.item_name,r.requester_name,r.requester_id,r.department,r.contact,r.purpose,r.checked_out_at?new Date(r.checked_out_at).toLocaleString():"",actorDisplayName(r.checked_out_by),r.return_date,r.returned_at?new Date(r.returned_at).toLocaleString():"",actorDisplayName(r.received_by),r.status,r.return_condition,r.return_notes]);
     const csv=[headers,...values].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
     const blob=new Blob(["\\uFEFF",csv],{type:"text/csv;charset=utf-8;"});
     const url=URL.createObjectURL(blob);const a=document.createElement("a");
