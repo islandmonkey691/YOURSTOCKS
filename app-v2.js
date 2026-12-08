@@ -4,7 +4,7 @@
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   const $ = id => document.getElementById(id);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const state = p => Number(p.quantity) < 1 ? "Unavailable" : "Available";
+  const state = p => p.maintenance_status === "Under Technical Repair" ? "Under Technical Repair" : Number(p.quantity) < 1 ? "Unavailable" : "Available";
   let products = [], categories = [], departments = [], departmentRecords = [], locations = [], requests = [], damageReports = [], stockMovements = [], requestLoadError = "", damageLoadError = "", profile = null, managedUsers = [];
   const msg = (s, bad=false) => { const el=$("loginError"); if(el){el.textContent=s;el.style.color=bad?"#ff8f8f":"#69dca8";} };
   function showLogin(){
@@ -340,13 +340,37 @@
   }
   async function updateDamageReport(id,nextStatus){
     const report=damageReports.find(r=>String(r.id)===String(id));if(!report)return;
-    const note=nextStatus==="Under Review"?"":(prompt(nextStatus==="Resolved"&&report.status==="Item Unusable"?"Add repair details (what was fixed and when):":"Add resolution or follow-up notes (optional):",report.resolution_notes||"")??null);
+    const isRepairing=nextStatus==="Item Unusable";
+    const isMarkingRepaired=nextStatus==="Resolved"&&report.status==="Item Unusable";
+    const note=nextStatus==="Under Review"?"":(prompt(isMarkingRepaired?"Add repair details (what was fixed and when):":"Add resolution or follow-up notes (optional):",report.resolution_notes||"")??null);
     if(note===null)return;
-    const patch={status:nextStatus,reviewed_by:profile.email||"YOURSTOCKS staff",reviewed_at:new Date().toISOString(),resolution_notes:note.trim()};
+    let repairedCondition="";
+    if(isMarkingRepaired){
+      repairedCondition=(prompt("After inspecting the repaired item, enter its condition (New, Good, or Fair):","Good")||"").trim();
+      if(!["New","Good","Fair"].includes(repairedCondition)){alert("Repair cancelled. Enter New, Good, or Fair after inspecting the item.");return;}
+    }
+    const now=new Date().toISOString();
+    const previousProduct=products.find(p=>String(p.id)===String(report.product_id));
+    if((isRepairing||isMarkingRepaired)&&report.product_id){
+      const productPatch=isRepairing
+        ? {maintenance_status:"Under Technical Repair",maintenance_note:note.trim()||("Damage report "+report.reference),maintenance_updated_at:now,condition:"Damaged"}
+        : {maintenance_status:"Normal",maintenance_note:note.trim(),maintenance_updated_at:now,condition:repairedCondition};
+      const {data:productData,error:productError}=await sb.from("inventory_products").update(productPatch).eq("id",report.product_id).select("id").maybeSingle();
+      if(productError)throw new Error("Could not update the item's maintenance status: "+productError.message);
+      if(!productData)throw new Error("The item was not updated. Check department permissions and refresh.");
+    }
+    const patch={status:nextStatus,reviewed_by:profile.email||"YOURSTOCKS staff",reviewed_at:now,resolution_notes:note.trim()};
     const {data,error}=await sb.from("inventory_damage_reports").update(patch).eq("id",id).select("id,status").maybeSingle();
-    if(error)throw new Error("Could not update damage report: "+error.message);
-    if(!data)throw new Error("The report was not updated. Check department permissions and refresh.");
-    await loadData();render();msg("Damage report "+report.reference+" updated to "+nextStatus+".");
+    if(error||!data){
+      if((isRepairing||isMarkingRepaired)&&previousProduct){
+        const rollback={maintenance_status:previousProduct.maintenance_status||"Normal",maintenance_note:previousProduct.maintenance_note||"",maintenance_updated_at:previousProduct.maintenance_updated_at||null,condition:previousProduct.condition};
+        await sb.from("inventory_products").update(rollback).eq("id",report.product_id);
+      }
+      if(error)throw new Error("Could not update damage report: "+error.message);
+      throw new Error("The report was not updated. Check department permissions and refresh.");
+    }
+    await loadData();render();
+    msg(isRepairing?"Item marked Under Technical Repair and hidden from public requests.":isMarkingRepaired?"Repair recorded. Item maintenance hold removed; availability still depends on its recorded quantity.":"Damage report "+report.reference+" updated to "+nextStatus+".");
   }
   async function returnCheckedOutItem(id){
     const condition=prompt("Condition on return (New, Good, Fair, Damaged, or Missing parts):","Good");
@@ -531,11 +555,13 @@
   $("export").onclick=()=>{const head=["Name","SKU","Serial Number","Category","Department","Location","Quantity","Condition","Description"];const rows=products.map(p=>[p.name,p.sku,p.serial_number,p.category,p.department,p.location,p.quantity,p.condition,p.description]);const csv=[head,...rows].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="yourstocks-assets.csv";a.click();URL.revokeObjectURL(a.href);};
   async function publicView(skuValue){
     document.body.innerHTML='<main style="max-width:680px;margin:30px auto;padding:20px;color:#edf3ff;font:16px system-ui"><h1>YOURSTOCKS · PUBLIC ITEM LOOKUP</h1><p>Loading item details…</p></main>';
-    let {data:p,error}=await sb.from("inventory_products").select("id,name,sku,legacy_sku,serial_number,category,department,department_id,location,quantity,condition,description,borrowable").eq("sku",skuValue).eq("public_visible",true).maybeSingle();
-    if((error||!p)&&/^SL-LECT-\\d+$/i.test(skuValue)){({data:p,error}=await sb.from("inventory_products").select("id,name,sku,legacy_sku,serial_number,category,department,department_id,location,quantity,condition,description,borrowable").eq("legacy_sku",skuValue).eq("public_visible",true).maybeSingle());}
+    let {data:p,error}=await sb.from("inventory_products").select("id,name,sku,legacy_sku,serial_number,category,department,department_id,location,quantity,condition,description,borrowable,maintenance_status,maintenance_note,maintenance_updated_at").eq("sku",skuValue).eq("public_visible",true).maybeSingle();
+    if((error||!p)&&/^SL-LECT-\\d+$/i.test(skuValue)){({data:p,error}=await sb.from("inventory_products").select("id,name,sku,legacy_sku,serial_number,category,department,department_id,location,quantity,condition,description,borrowable,maintenance_status,maintenance_note,maintenance_updated_at").eq("legacy_sku",skuValue).eq("public_visible",true).maybeSingle());}
     const main=document.querySelector("main");if(error||!p){main.innerHTML="<h1>Item not found</h1><p>Check the QR code or contact the inventory administrator.</p>";return;}
-    const available=Number(p.quantity)>0;
-    main.innerHTML='<section style="background:#101b2c;border:1px solid #24344b;border-radius:15px;padding:22px"><h1>'+esc(p.name)+'</h1><p>'+esc(p.description||"No description provided.")+'</p><p><b>SKU:</b> '+esc(p.sku)+'</p><p><b>Serial Number:</b> '+esc(p.serial_number||"Not recorded")+'</p><p><b>Category:</b> '+esc(p.category)+'</p><p><b>Department:</b> '+esc(p.department)+'</p><p><b>Location:</b> '+esc(p.location)+'</p><p><b>Condition:</b> '+esc(p.condition)+'</p><p><b>Status:</b> '+(available?"Available":"Currently borrowed or unavailable")+'</p><div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px">'+(p.borrowable&&available?'<button id="requestButton" style="background:#4f8cff;color:white;border:0;border-radius:9px;padding:13px 20px;font-weight:700;cursor:pointer">Request This Item</button>':"")+'<button id="reportDamageButton" style="background:#b45309;color:white;border:0;border-radius:9px;padding:13px 20px;font-weight:700;cursor:pointer">Report Damage</button></div><div id="requestArea" style="margin-top:18px"></div><div id="damageArea" style="margin-top:18px"></div>'+(!available?'<p>Currently borrowed or unavailable. Requests are closed until this item is available again.</p>':"")+'<p style="margin-top:24px">YOURSTOCKS · Office Item & Equipment Tracking</p></section>';
+    const underRepair=p.maintenance_status==="Under Technical Repair";
+    const available=Number(p.quantity)>0&&!underRepair;
+    const publicStatus=underRepair?"Under Technical Repair – Unavailable at the Moment":available?"Available":"Currently borrowed or unavailable";
+    main.innerHTML='<section style="background:#101b2c;border:1px solid #24344b;border-radius:15px;padding:22px"><h1>'+esc(p.name)+'</h1><p>'+esc(p.description||"No description provided.")+'</p><p><b>SKU:</b> '+esc(p.sku)+'</p><p><b>Serial Number:</b> '+esc(p.serial_number||"Not recorded")+'</p><p><b>Category:</b> '+esc(p.category)+'</p><p><b>Department:</b> '+esc(p.department)+'</p><p><b>Location:</b> '+esc(p.location)+'</p><p><b>Condition:</b> '+esc(p.condition)+'</p><p><b>Status:</b> '+esc(publicStatus)+'</p>'+(underRepair?'<p style="padding:12px;background:#422006;color:#fde68a;border-radius:9px"><b>Under Technical Repair</b><br>This item is temporarily unavailable while the department checks or repairs it.</p>':"")+'<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px">'+(p.borrowable&&available?'<button id="requestButton" style="background:#4f8cff;color:white;border:0;border-radius:9px;padding:13px 20px;font-weight:700;cursor:pointer">Request This Item</button>':"")+'<button id="reportDamageButton" style="background:#b45309;color:white;border:0;border-radius:9px;padding:13px 20px;font-weight:700;cursor:pointer">Report Damage</button></div><div id="requestArea" style="margin-top:18px"></div><div id="damageArea" style="margin-top:18px"></div>'+(!available?'<p>'+(underRepair?'Requests are closed while this item is under technical repair.':'Currently borrowed or unavailable. Requests are closed until this item is available again.')+'</p>':"")+'<p style="margin-top:24px">YOURSTOCKS · Office Item & Equipment Tracking</p></section>';
     $("reportDamageButton").onclick=()=>{
       $("damageArea").innerHTML='<form id="publicDamageForm" style="display:grid;gap:10px;border:1px solid #334155;border-radius:12px;padding:16px"><h2>Report an Item Problem</h2><p style="margin:0;color:#aebbd0">Your report will be sent to the department responsible for this item.</p><label>Your full name<input name="reporter_name" required maxlength="120" style="display:block;width:100%;padding:10px;box-sizing:border-box"></label><label>Student / Staff ID (optional)<input name="reporter_id" maxlength="80" style="display:block;width:100%;padding:10px;box-sizing:border-box"></label><label>Email or phone<input name="contact" required maxlength="160" style="display:block;width:100%;padding:10px;box-sizing:border-box"></label><label>What is the problem?<select name="issue_type" required style="display:block;width:100%;padding:10px;box-sizing:border-box"><option value="">Select a problem</option><option>Physical damage</option><option>Not working</option><option>Missing parts or accessories</option><option>Lost or missing item</option><option>Other</option></select></label><label>Severity<select name="severity" required style="display:block;width:100%;padding:10px;box-sizing:border-box"><option>Low</option><option selected>Moderate</option><option>High</option><option>Critical</option></select></label><label>Describe the problem<textarea name="description" required minlength="8" maxlength="3000" rows="4" style="display:block;width:100%;padding:10px;box-sizing:border-box" placeholder="Explain what happened, what is damaged, and any missing parts."></textarea></label><button type="submit" style="background:#b45309;color:white;border:0;border-radius:9px;padding:12px;font-weight:700">Submit Damage Report</button><p id="damageMessage" role="status"></p></form>';
       const form=$("publicDamageForm");
