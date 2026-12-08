@@ -45,14 +45,16 @@
     const checkout=e.target.closest("[data-checkout-request]");
     const returned=e.target.closest("[data-return-request]");
     const damage=e.target.closest("[data-damage-status]");
-    const button=approve||decline||checkout||returned||damage;
+    const deleteDamage=e.target.closest("[data-delete-damage]");
+    const button=approve||decline||checkout||returned||damage||deleteDamage;
     if(!button)return;
     e.preventDefault();button.disabled=true;
     const task=approve?approveRequest(approve.dataset.approveRequest)
       :decline?declineRequest(decline.dataset.declineRequest)
       :checkout?checkoutApprovedRequest(checkout.dataset.checkoutRequest)
       :returned?returnCheckedOutItem(returned.dataset.returnRequest)
-      :updateDamageReport(damage.dataset.reportId,damage.dataset.damageStatus);
+      :damage?updateDamageReport(damage.dataset.reportId,damage.dataset.damageStatus)
+      :deleteDamageReport(deleteDamage.dataset.deleteDamage);
     Promise.resolve(task).catch(err=>msg(err.message||"Action failed.",true)).finally(()=>{button.disabled=false;});
   });
 
@@ -194,9 +196,9 @@
     if(damageBody){
       damageBody.innerHTML=damageLoadError?'<tr><td colspan="8">Could not load damage reports: '+esc(damageLoadError)+'</td></tr>':damageReports.map(r=>{
         const status=String(r.status||"Pending");
-        const actions=profile.role==="staff"?"View only":status==="Pending"
+        const actions=profile.role==="staff"?"View only":(status==="Pending"
           ? '<button class="link" data-damage-status="Under Review" data-report-id="'+esc(r.id)+'">Start Review</button> <button class="link" data-damage-status="Resolved" data-report-id="'+esc(r.id)+'">Resolve</button> <button class="link" data-damage-status="Item Unusable" data-report-id="'+esc(r.id)+'">Mark Unusable</button>'
-          : status==="Under Review" ? '<button class="link" data-damage-status="Resolved" data-report-id="'+esc(r.id)+'">Resolve</button> <button class="link" data-damage-status="Item Unusable" data-report-id="'+esc(r.id)+'">Mark Unusable</button>' : status==="Item Unusable" ? '<button class="link" data-damage-status="Resolved" data-report-id="'+esc(r.id)+'">Mark Repaired</button>' : esc(r.reviewed_by||"Reviewed");
+          : status==="Under Review" ? '<button class="link" data-damage-status="Resolved" data-report-id="'+esc(r.id)+'">Resolve</button> <button class="link" data-damage-status="Item Unusable" data-report-id="'+esc(r.id)+'">Mark Unusable</button>' : status==="Item Unusable" ? '<button class="link" data-damage-status="Resolved" data-report-id="'+esc(r.id)+'">Mark Repaired</button>' : esc(r.reviewed_by||"Reviewed"))+' <button class="link" style="color:#ef4444" data-delete-damage="'+esc(r.id)+'">Delete</button>';
         return '<tr><td><b>'+esc(r.reference)+'</b><br><small>'+esc(r.submitted_at?new Date(r.submitted_at).toLocaleString():"—")+'</small></td><td><b>'+esc(r.item_name)+'</b><br><small>'+esc(r.sku)+'</small></td><td>'+esc(r.department)+'<br><small>'+esc(r.location)+'</small></td><td>'+esc(r.issue_type)+'<br><small>'+esc(r.severity)+'</small></td><td>'+esc(r.reporter_name)+'<br><small>'+esc(r.reporter_id||"—")+" · "+esc(r.contact)+'</small></td><td>'+esc(r.description)+'</td><td><b>'+esc(status)+'</b>'+(r.resolution_notes?'<br><small>'+esc(r.resolution_notes)+'</small>':"")+'</td><td>'+actions+'</td></tr>';
       }).join("")||'<tr><td colspan="8">No damage reports have been submitted.</td></tr>';
     }
@@ -326,6 +328,15 @@
     const {data,error}=await sb.rpc("record_inventory_checkout",{p_request_id:id});
     if(error)throw new Error("Checkout could not be recorded: "+error.message);
     await loadData();render();msg("Approved request checked out. Available quantity updated.");
+  }
+  async function deleteDamageReport(id){
+    const report=damageReports.find(r=>String(r.id)===String(id));if(!report)return;
+    const ok=confirm("Permanently delete damage report "+report.reference+" for "+report.item_name+"? This cannot be undone. Download or print the log first if you need to keep a record.");
+    if(!ok)return;
+    const {data,error}=await sb.from("inventory_damage_reports").delete().eq("id",id).select("id").maybeSingle();
+    if(error)throw new Error("Could not delete damage report: "+error.message);
+    if(!data)throw new Error("Report was not deleted. You may not have permission to delete reports for this department.");
+    await loadData();render();msg("Damage report "+report.reference+" deleted.");
   }
   async function updateDamageReport(id,nextStatus){
     const report=damageReports.find(r=>String(r.id)===String(id));if(!report)return;
