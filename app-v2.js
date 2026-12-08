@@ -2,8 +2,8 @@
   const SUPABASE_URL = "https://siymmtkkasurzjzxcwxm.supabase.co";
   const SUPABASE_KEY = "sb_publishable_e0H_St5IBFuUCjhCtx0hHw_nv7nZk6N";
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  async function notifyRequestEmail(eventType,requestId){
-    try{const {data,error}=await sb.functions.invoke("yourstocks-email-notifications",{body:{event_type:eventType,request_id:requestId}});if(error)console.warn("Email notification could not be sent:",error.message);else if(data?.error)console.warn("Email notification:",data.error);return data;}
+  async function notifyRequestEmail(eventType,requestId,reference){
+    try{const {data,error}=await sb.functions.invoke("yourstocks-email-notifications",{body:{event_type:eventType,request_id:requestId||undefined,reference:reference||undefined}});if(error)console.warn("Email notification could not be sent:",error.message);else if(data?.error)console.warn("Email notification:",data.error);return data;}
     catch(err){console.warn("Email notification failed:",err);return null;}
   }
   const $ = id => document.getElementById(id);
@@ -137,7 +137,7 @@
     try{
       const {data:{user}}=await sb.auth.getUser();
       const notificationEmail=$("notificationEmail").value.trim().toLowerCase();
-      if(notificationEmail&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(notificationEmail))throw new Error("Enter a valid notification email address.");
+      if(notificationEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notificationEmail))throw new Error("Enter a valid notification email address.");
       const {data,error}=await sb.from("inventory_profiles").update({display_name:$("profileName").value.trim(),profile_title:$("profileTitle").value.trim(),notification_email:notificationEmail||null,notify_new_requests:$("notifyNewRequests").checked,notify_request_updates:$("notifyRequestUpdates").checked}).eq("user_id",user.id).select("role,department_id,display_name,profile_title,email,notification_email,notify_new_requests,notify_request_updates").single();
       if(error)throw error; profile=data;
       const dept=departmentRecords.find(d=>d.id===data.department_id)?.name||"Student Life";
@@ -787,7 +787,7 @@
           const payload={reference,product_id:p.id,sku:p.sku,item_name:p.name,requester_name:data.requester_name.trim(),requester_id:data.requester_id.trim(),requester_email:data.requester_email.trim().toLowerCase(),department:data.department.trim(),contact:data.contact.trim(),purpose:data.purpose.trim(),checkout_date:data.checkout_date,return_date:data.return_date,notes:(data.notes||"").trim(),status:"Pending"};
           const {error:submitError}=await sb.from("inventory_requests").insert(payload);
           if(submitError){$("requestMessage").textContent="Request could not be submitted: "+submitError.message;return;}
-          await notifyRequestEmail("request_created",(await sb.from("inventory_requests").select("id").eq("reference",reference).single()).data?.id);
+          await notifyRequestEmail("request_created",null,reference);
            form.innerHTML='<h2>Request submitted</h2><p>Your request reference is <b>'+esc(reference)+'</b>. A confirmation and future status updates will be sent to your email.</p>';
         };
       };
