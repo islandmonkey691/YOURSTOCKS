@@ -787,7 +787,7 @@
     const root=$("publicCatalog"),status=$("catalogStatus"),groups=$("catalogGroups"),search=$("catalogSearch"),chips=$("catalogCategories");
     const today=new Date().toISOString().slice(0,10);
     const form=$("catalogRequestForm");form.querySelector('[name="checkout_date"]').min=today;form.querySelector('[name="checkout_date"]').value=today;form.querySelector('[name="return_date"]').min=today;form.querySelector('[name="return_date"]').value=today;
-    const {data:items,error}=await sb.from("inventory_products").select("id,name,sku,category,department,location,quantity,condition,description,borrowable,maintenance_status,image_path,public_visible").eq("public_visible",true).order("category").order("name");
+    const {data:items,error}=await sb.from("inventory_products").select("id,name,sku,category,department,department_id,location,quantity,condition,description,borrowable,maintenance_status,image_path,public_visible").eq("public_visible",true).order("category").order("name");
     if(error){status.textContent="Inventory could not be loaded. Please try again later.";console.error(error);return;}
     const inventory=items||[],selected=new Map();let activeCategory="All";
     const isAvailable=p=>Number(p.quantity)>0&&p.maintenance_status!=="Under Technical Repair";
