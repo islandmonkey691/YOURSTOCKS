@@ -168,8 +168,8 @@
       movementRows.innerHTML=stockMovements.map(t=>{
         const product=Array.isArray(t.inventory_products)?t.inventory_products[0]:t.inventory_products;
         const dept=Array.isArray(t.inventory_departments)?t.inventory_departments[0]:t.inventory_departments;
-        const actor=Array.isArray(t.inventory_profiles)?t.inventory_profiles[0]:t.inventory_profiles;
-        return '<tr><td>'+esc(new Date(t.created_at).toLocaleString())+'</td><td><b style="color:'+(t.movement_type==="stock_in"?"#4bd49a":"#ffb45d")+'">'+(t.movement_type==="stock_in"?"＋ Stock In":"− Stock Out")+'</b></td><td>'+esc(product?.name||"Deleted item")+'<br><small>'+esc(product?.sku||"")+'</small></td><td>'+esc(t.quantity)+'</td><td>'+esc(dept?.name||"")+'</td><td>'+esc(actor?.email||"")+'</td><td>'+esc(t.reference_note||"—")+'</td></tr>';
+        const actor=t.performed_by_email;
+        return '<tr><td>'+esc(new Date(t.created_at).toLocaleString())+'</td><td><b style="color:'+(t.movement_type==="stock_in"?"#4bd49a":"#ffb45d")+'">'+(t.movement_type==="stock_in"?"＋ Stock In":"− Stock Out")+'</b></td><td>'+esc(product?.name||"Deleted item")+'<br><small>'+esc(product?.sku||"")+'</small></td><td>'+esc(t.quantity)+'</td><td>'+esc(dept?.name||"")+'</td><td>'+esc(actor||"")+'</td><td>'+esc(t.reference_note||"—")+'</td></tr>';
       }).join("")||'<tr><td colspan="7">No stock movements recorded yet.</td></tr>';
     }
     const directProduct=$("directProduct");
@@ -204,8 +204,8 @@
     const rows=stockMovements.map(t=>{
       const p=Array.isArray(t.inventory_products)?t.inventory_products[0]:t.inventory_products;
       const d=Array.isArray(t.inventory_departments)?t.inventory_departments[0]:t.inventory_departments;
-      const a=Array.isArray(t.inventory_profiles)?t.inventory_profiles[0]:t.inventory_profiles;
-      return [t.created_at,t.movement_type==="stock_in"?"Stock In":"Stock Out",p?.name,p?.sku,t.quantity,d?.name,a?.email,t.reference_note];
+      const a=t.performed_by_email;
+      return [t.created_at,t.movement_type==="stock_in"?"Stock In":"Stock Out",p?.name,p?.sku,t.quantity,d?.name,a,t.reference_note];
     });
     const csv=[headers,...rows].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
     const blob=new Blob(["\\uFEFF",csv],{type:"text/csv;charset=utf-8"});
