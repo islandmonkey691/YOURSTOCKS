@@ -781,6 +781,67 @@
       };
     }
   }
+
+  async function publicCatalog(){
+    document.body.innerHTML='<main id="publicCatalog" style="max-width:1180px;margin:0 auto;padding:22px 16px 50px;color:#172b46;font:15px system-ui"><header style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:22px"><div><div style="font-weight:900;letter-spacing:.04em;color:#2465b7">YOURSTOCKS</div><small style="color:#647994;font-weight:700;letter-spacing:.12em">STUDENT LIFE · PUBLIC INVENTORY</small></div><span style="font-size:12px;color:#647994">No account required</span></header><section style="background:linear-gradient(130deg,#e5f1ff,#f8fbff);border:1px solid #d8e5f3;border-radius:18px;padding:24px;margin-bottom:20px"><h1 style="margin:0 0 8px;font-size:clamp(25px,5vw,36px)">Browse Inventory</h1><p style="margin:0;color:#526984;line-height:1.55">Explore equipment by category, view item details, and request available items.</p></section><div style="display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:16px"><input id="catalogSearch" type="search" placeholder="Search items, SKU or description…" style="width:100%;box-sizing:border-box;padding:13px 14px;border:1px solid #d8e5f3;border-radius:11px;font:inherit"><div id="catalogCategories" style="display:flex;gap:8px;overflow:auto;padding:2px 0 8px"></div></div><div id="catalogStatus" style="color:#647994;padding:16px 0">Loading public inventory…</div><div id="catalogGroups"></div><section id="catalogRequestPanel" style="display:none;margin-top:26px;background:#f8fbff;border:1px solid #d8e5f3;border-radius:16px;padding:18px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0 0 4px">Your selected items</h2><p style="margin:0;color:#647994;font-size:13px">Submit one request for all selected items.</p></div><b id="catalogSelectedCount">0 selected</b></div><div id="catalogSelectedItems" style="display:grid;gap:8px;margin:14px 0"></div><form id="catalogRequestForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"><label style="display:grid;gap:6px">Full name<input name="requester_name" required maxlength="120" style="padding:11px;border:1px solid #cbd9e8;border-radius:8px"></label><label style="display:grid;gap:6px">Student / Staff ID<input name="requester_id" required maxlength="80" style="padding:11px;border:1px solid #cbd9e8;border-radius:8px"></label><label style="display:grid;gap:6px">Department / Organization<input name="department" required maxlength="160" placeholder="Your department or organization" style="padding:11px;border:1px solid #cbd9e8;border-radius:8px"></label><label style="display:grid;gap:6px">Email or phone<input name="contact" required maxlength="160" style="padding:11px;border:1px solid #cbd9e8;border-radius:8px"></label><label style="display:grid;gap:6px">Checkout date<input name="checkout_date" type="date" required style="padding:11px;border:1px solid #cbd9e8;border-radius:8px"></label><label style="display:grid;gap:6px">Expected return date<input name="return_date" type="date" required style="padding:11px;border:1px solid #cbd9e8;border-radius:8px"></label><label style="display:grid;gap:6px;grid-column:1/-1">Purpose<textarea name="purpose" required rows="3" style="padding:11px;border:1px solid #cbd9e8;border-radius:8px"></textarea></label><label style="display:grid;gap:6px;grid-column:1/-1">Additional notes (optional)<textarea name="notes" rows="2" style="padding:11px;border:1px solid #cbd9e8;border-radius:8px"></textarea></label><button type="submit" style="grid-column:1/-1;background:#3978d8;color:white;border:0;border-radius:9px;padding:14px;font-weight:800;font-size:15px">Submit Item Request</button><p id="catalogRequestMessage" role="status" style="grid-column:1/-1;margin:0"></p></form></section><footer style="margin-top:30px;padding-top:16px;border-top:1px solid #d8e5f3;color:#647994;font-size:12px">YOURSTOCKS · Office Item & Equipment Tracking</footer></main>';
+    const root=$("publicCatalog"),status=$("catalogStatus"),groups=$("catalogGroups"),search=$("catalogSearch"),chips=$("catalogCategories");
+    const today=new Date().toISOString().slice(0,10);
+    const form=$("catalogRequestForm");form.querySelector('[name="checkout_date"]').min=today;form.querySelector('[name="checkout_date"]').value=today;form.querySelector('[name="return_date"]').min=today;form.querySelector('[name="return_date"]').value=today;
+    const {data:items,error}=await sb.from("inventory_products").select("id,name,sku,category,department,location,quantity,condition,description,borrowable,maintenance_status,image_path,public_visible").eq("public_visible",true).order("category").order("name");
+    if(error){status.textContent="Inventory could not be loaded. Please try again later.";console.error(error);return;}
+    const inventory=items||[],selected=new Map();let activeCategory="All";
+    const isAvailable=p=>Number(p.quantity)>0&&p.maintenance_status!=="Under Technical Repair";
+    const photo=p=>photoUrl(p);
+    const buttonStyle="border:1px solid #d8e5f3;background:white;color:#315477;border-radius:999px;padding:8px 13px;font-weight:700;white-space:nowrap;cursor:pointer";
+    function renderChips(){
+      const cats=["All",...new Set(inventory.map(p=>p.category).filter(Boolean))];
+      chips.innerHTML=cats.map(c=>'<button type="button" data-category="'+esc(c)+'" style="'+buttonStyle+';'+(activeCategory===c?'background:#3978d8;color:white;border-color:#3978d8':'')+'">'+esc(c)+(c==="All"?'':' · '+inventory.filter(p=>p.category===c).length)+'</button>').join("");
+    }
+    function render(){
+      const term=search.value.trim().toLowerCase();
+      const visible=inventory.filter(p=>(activeCategory==="All"||p.category===activeCategory)&&(!term||[p.name,p.sku,p.description,p.department,p.location].some(v=>String(v||"").toLowerCase().includes(term))));
+      if(!visible.length){groups.innerHTML='<div style="padding:28px;text-align:center;border:1px dashed #cbd9e8;border-radius:12px;color:#647994">No matching inventory items found.</div>';return;}
+      const categories=[...new Set(visible.map(p=>p.category||"Uncategorized"))];
+      groups.innerHTML=categories.map(category=>{
+        const rows=visible.filter(p=>(p.category||"Uncategorized")===category);
+        return '<section style="margin:22px 0"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px"><h2 style="font-size:19px;margin:0">'+esc(category)+'</h2><span style="font-size:12px;color:#647994">'+rows.length+' item'+(rows.length===1?'':'s')+'</span></div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));gap:14px">'+rows.map(p=>{
+          const available=isAvailable(p),canRequest=available&&p.borrowable,selectedNow=selected.has(p.id),img=photo(p);
+          return '<article style="display:flex;flex-direction:column;overflow:hidden;background:white;border:1px solid #d8e5f3;border-radius:14px;box-shadow:0 5px 18px #3154770b"><div style="height:165px;background:#edf5ff;display:grid;place-items:center;overflow:hidden">'+(img?'<img src="'+esc(img)+'" alt="'+esc(p.name)+'" style="width:100%;height:100%;object-fit:cover">':'<span style="color:#8296b0;font-size:38px">◇</span>')+'</div><div style="padding:14px;display:flex;flex-direction:column;gap:8px;flex:1"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:15px">'+esc(p.name)+'</b><span style="font-size:10px;font-weight:800;color:'+(available?'#16845c':'#a45a12')+';background:'+(available?'#e8f8f0':'#fff3df')+';padding:5px 7px;border-radius:99px;white-space:nowrap">'+(available?'Available':'Unavailable')+'</span></div><small style="color:#647994">'+esc(p.sku)+' · '+esc(p.condition||"Condition not recorded")+'</small><p style="margin:0;color:#526984;font-size:13px;line-height:1.5">'+esc(p.description||"No description provided.")+'</p><small style="color:#8296b0">'+esc(p.department||"Student Life")+(p.location?' · '+esc(p.location):'')+'</small><div style="display:flex;gap:8px;margin-top:auto;padding-top:8px"><a href="?item='+encodeURIComponent(p.sku)+'" style="flex:1;text-align:center;text-decoration:none;padding:10px;border:1px solid #cbd9e8;border-radius:8px;color:#315477;font-weight:700;font-size:12px">View details</a>'+(canRequest?'<button type="button" data-select-item="'+esc(p.id)+'" style="flex:1;border:0;border-radius:8px;padding:10px;background:'+(selectedNow?'#dcecff':'#3978d8')+';color:'+(selectedNow?'#245b9d':'white')+';font-weight:800;font-size:12px">'+(selectedNow?'Selected ✓':'＋ Request')+'</button>':'<span style="flex:1;text-align:center;padding:10px;border-radius:8px;background:#f1f5f9;color:#8292a8;font-size:12px">Not requestable</span>')+'</div><button type="button" data-report-item="'+esc(p.sku)+'" style="align-self:flex-start;border:0;background:transparent;color:#a45a12;font-size:12px;font-weight:700;padding:4px 0">⚑ File an item report</button></div></article>';
+        }).join("")+'</div></section>';
+      }).join("");
+    }
+    function renderSelected(){
+      const panel=$("catalogRequestPanel"),list=$("catalogSelectedItems"),count=$("catalogSelectedCount");
+      panel.style.display=selected.size?"block":"none";count.textContent=selected.size+" selected";
+      list.innerHTML=[...selected.values()].map(p=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 11px;background:white;border:1px solid #d8e5f3;border-radius:8px"><span><b>'+esc(p.name)+'</b><small style="display:block;color:#647994">'+esc(p.sku)+'</small></span><button type="button" data-remove-item="'+esc(p.id)+'" style="border:0;background:transparent;color:#b45309;font-weight:700">Remove</button></div>').join("");
+    }
+    chips.onclick=e=>{const b=e.target.closest("[data-category]");if(!b)return;activeCategory=b.dataset.category;renderChips();render();};
+    groups.onclick=e=>{
+      const add=e.target.closest("[data-select-item]");if(add){const p=inventory.find(x=>x.id===add.dataset.selectItem);if(!p)return;if(selected.has(p.id))selected.delete(p.id);else if(isAvailable(p)&&p.borrowable)selected.set(p.id,p);render();renderSelected();return;}
+      const report=e.target.closest("[data-report-item]");if(report)location.href="?item="+encodeURIComponent(report.dataset.reportItem);
+    };
+    $("catalogSelectedItems").onclick=e=>{const b=e.target.closest("[data-remove-item]");if(!b)return;selected.delete(b.dataset.removeItem);render();renderSelected();};
+    search.oninput=render;
+    form.onsubmit=async e=>{
+      e.preventDefault();const message=$("catalogRequestMessage");
+      if(!selected.size){message.textContent="Select at least one available item.";return;}
+      const data=Object.fromEntries(new FormData(form).entries());
+      if(data.return_date<data.checkout_date){message.textContent="Return date must be on or after the checkout date.";return;}
+      const batch="REQ-"+Date.now().toString(36).toUpperCase()+"-"+Math.random().toString(36).slice(2,6).toUpperCase();
+      const chosen=[...selected.values()];
+      const payload=chosen.map((p,i)=>({reference:batch+"-"+String(i+1).padStart(2,"0"),product_id:p.id,sku:p.sku,item_name:p.name,requester_name:data.requester_name.trim(),requester_id:data.requester_id.trim(),department:data.department.trim(),contact:data.contact.trim(),purpose:data.purpose.trim(),checkout_date:data.checkout_date,return_date:data.return_date,notes:[data.notes.trim(),"Public catalog batch: "+batch].filter(Boolean).join(" · "),status:"Pending",department_id:null}));
+      message.textContent="Submitting your request…";
+      const {error:submitError}=await sb.from("inventory_requests").insert(payload);
+      if(submitError){message.textContent="Request could not be submitted: "+submitError.message;return;}
+      form.innerHTML='<div style="grid-column:1/-1;padding:16px;background:#e8f8f0;border:1px solid #b8e6d0;border-radius:10px"><h2 style="margin:0 0 8px;color:#176b4d">Request submitted successfully</h2><p style="margin:0 0 8px">Your batch reference is <b>'+esc(batch)+'</b>. The administrator will review each selected item.</p><p style="margin:0;font-size:13px">Items: '+chosen.map(p=>esc(p.name)).join(", ")+'</p></div>';
+      selected.clear();renderSelected();
+    };
+    status.textContent=inventory.length+" public item"+(inventory.length===1?"":"s")+" · "+inventory.filter(isAvailable).length+" currently available";
+    renderChips();render();renderSelected();
+  }
+
+  const params=new URLSearchParams(location.search);
+  if(params.get("catalog")==="1"){publicCatalog().catch(e=>{document.body.innerHTML="<main style=\"padding:24px;font:16px system-ui\">Public inventory could not be loaded. Please refresh and try again.</main>";console.error(e);});return;}
   const item=new URLSearchParams(location.search).get("item");
   if(item){publicView(item);return;}
   showLogin();const inviteLink=/type=(invite|recovery)/i.test(location.hash+" "+location.search)||new URLSearchParams(location.search).has("code");sb.auth.getSession().then(({data})=>{if(data.session){if(inviteLink)showSetPassword();else start().catch(e=>msg(e.message,true));}});
