@@ -95,8 +95,9 @@
     const returned=e.target.closest("[data-return-request]");
     const damage=e.target.closest("[data-damage-status]");
     const deleteDamage=e.target.closest("[data-delete-damage]");
+    const deleteCheckout=e.target.closest("[data-delete-checkout]");
     const deleteMovement=e.target.closest("[data-delete-movement]");
-    const button=approve||decline||checkout||returned||damage||deleteDamage||deleteMovement;
+    const button=approve||decline||checkout||returned||damage||deleteDamage||deleteCheckout||deleteMovement;
     if(!button)return;
     e.preventDefault();button.disabled=true;
     const task=approve?approveRequest(approve.dataset.approveRequest)
@@ -105,6 +106,7 @@
       :returned?returnCheckedOutItem(returned.dataset.returnRequest)
       :damage?updateDamageReport(damage.dataset.reportId,damage.dataset.damageStatus)
       :deleteDamage?deleteDamageReport(deleteDamage.dataset.deleteDamage)
+      :deleteCheckout?deleteCheckoutLogEntry(deleteCheckout.dataset.deleteCheckout)
       :deleteStockMovement(deleteMovement.dataset.deleteMovement);
     Promise.resolve(task).catch(err=>msg(err.message||"Action failed.",true)).finally(()=>{button.disabled=false;});
   });
@@ -384,9 +386,12 @@
       checkoutBody.innerHTML=records.map(r=>{
         const overdue=r.status==="Checked Out"&&r.return_date&&r.return_date<new Date().toISOString().slice(0,10);
         const status=overdue?"Overdue":r.status;
+        const deleteButton=!canManage?"":r.status==="Returned"
+          ? ' <button class="link" data-delete-checkout="'+esc(r.id)+'" style="color:#ef4444">Delete</button>'
+          : ' <button class="link" disabled title="Record the item return before deleting this log." style="opacity:.45;cursor:not-allowed">Delete</button>';
         const action=!canManage?"View only":r.status==="Checked Out"
-          ? '<button class="link" data-return-request="'+esc(r.id)+'">Mark Returned</button>'
-          : '<small>Condition: '+esc(r.return_condition||"Not recorded")+'</small>'+(r.return_notes?'<small style="display:block">Notes: '+esc(r.return_notes)+'</small>':"");
+          ? '<button class="link" data-return-request="'+esc(r.id)+'">Mark Returned</button>'+deleteButton
+          : '<small>Condition: '+esc(r.return_condition||"Not recorded")+'</small>'+(r.return_notes?'<small style="display:block">Notes: '+esc(r.return_notes)+'</small>':"")+deleteButton;
         return '<tr><td>'+esc(r.reference||"—")+'<br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.item_name||"")+'<br><small>Quantity: '+esc(r.quantity||1)+'</small></td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"—")+' · '+esc(r.department||"—")+'</small></td><td>'+esc(r.checked_out_at?new Date(r.checked_out_at).toLocaleString():"—")+'<br><small>By: '+esc(r.checked_out_by||"—")+'</small></td><td>'+esc(r.return_date||"—")+'</td><td>'+esc(r.returned_at?new Date(r.returned_at).toLocaleString():"—")+'<br><small>Received: '+esc(r.received_by||"—")+'</small></td><td><b>'+esc(status)+'</b></td><td>'+action+'</td></tr>';
       }).join("")||'<tr><td colspan="8">No checkout records yet. Use Direct Checkout or record checkout after approving a request.</td></tr>';
     }
@@ -579,6 +584,21 @@
     await notifyRequestEmail("status_changed",id);
     await loadData();render();msg("Return recorded. Item quantity and condition history updated.");
   }
+  async function deleteCheckoutLogEntry(id){
+    if(profile.role==="staff")throw new Error("Only inventory administrators can delete checkout log entries.");
+    const record=requests.find(r=>String(r.id)===String(id));
+    if(!record)throw new Error("Checkout record not found. Refresh the page and try again.");
+    if(record.status!=="Returned")throw new Error("This item is still checked out. Record its return before deleting the log.");
+    const ok=confirm("Permanently delete checkout log "+(record.reference||"") +" for "+(record.item_name||"this item")+"? This removes the request and its checkout/return history. It cannot be undone. Print or download the log first if you need to keep a copy.");
+    if(!ok)return;
+    let query=sb.from("inventory_requests").delete().eq("id",id).eq("status","Returned");
+    if(profile.role==="department_admin")query=query.eq("department_id",profile.department_id);
+    const {data,error}=await query.select("id").maybeSingle();
+    if(error)throw new Error("Could not delete checkout log: "+error.message);
+    if(!data)throw new Error("The log was not deleted. It may already be removed or you may not have permission.");
+    await loadData();render();msg("Checkout & Return Log entry deleted.");
+  }
+
   function openDirectCheckout(){
     const form=$("directCheckoutForm");if(!form)return;
     form.reset();const today=new Date().toISOString().slice(0,10);
