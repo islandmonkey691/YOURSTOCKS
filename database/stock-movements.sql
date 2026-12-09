@@ -74,3 +74,11 @@ end;
 $$;
 revoke all on function public.record_inventory_stock_movement(uuid,text,integer,text) from public;
 grant execute on function public.record_inventory_stock_movement(uuid,text,integer,text) to authenticated;
+
+
+-- Allow system administrators and the owning department administrator to remove log entries.
+grant delete on public.inventory_stock_movements to authenticated;
+drop policy if exists inventory_stock_movements_delete on public.inventory_stock_movements;
+create policy inventory_stock_movements_delete on public.inventory_stock_movements
+for delete to authenticated
+using (private.is_inventory_system_admin() or private.can_manage_inventory_department(department_id));
