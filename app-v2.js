@@ -391,8 +391,17 @@
         select.innerHTML='<option value="">Select an inventory item</option>'+eligible.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+esc(p.sku)+' · '+Number(p.quantity)+' in stock</option>').join("");
       }
     }
-    if($("inDepartment"))$("inDepartment").value=ownDepartment?.name||"All departments";
-    if($("outDepartment"))$("outDepartment").value=ownDepartment?.name||"All departments";
+    const updateMovementDepartment=(selectId,departmentInputId)=>{
+      const selected=products.find(p=>String(p.id)===String($(selectId)?.value||""));
+      const field=$(departmentInputId);
+      if(field)field.value=selected?.department||ownDepartment?.name||"Select an inventory item";
+    };
+    updateMovementDepartment("inProduct","inDepartment");
+    updateMovementDepartment("outProduct","outDepartment");
+    ["inProduct","outProduct"].forEach((selectId)=>{
+      const select=$(selectId);
+      if(select)select.onchange=()=>updateMovementDepartment(selectId,selectId==="inProduct"?"inDepartment":"outDepartment");
+    });
     const movementRows=$("stockMovementRows");
     if(movementRows){
       movementRows.innerHTML=stockMovements.map(t=>{
