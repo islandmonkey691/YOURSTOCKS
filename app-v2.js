@@ -54,7 +54,7 @@
     const c=colors[tone];
     return '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;background:'+c[0]+';color:'+c[1]+';border:1px solid '+c[2]+';font-size:12px;font-weight:700;white-space:nowrap"><span style="width:7px;height:7px;border-radius:50%;background:'+c[2]+'"></span>'+esc(value||"Unknown")+'</span>';
   }
-  let products = [], categories = [], departments = [], departmentRecords = [], locations = [], requests = [], damageReports = [], stockMovements = [], requestLoadError = "", damageLoadError = "", profile = null, managedUsers = [], profileNameByEmail = new Map();
+  let products = [], categories = [], departments = [], departmentRecords = [], locations = [], locationRecords = [], requests = [], damageReports = [], stockMovements = [], requestLoadError = "", damageLoadError = "", profile = null, managedUsers = [], profileNameByEmail = new Map();
   const msg = (s, bad=false) => { const el=$("loginError"); if(el){el.textContent=s;el.style.color=bad?"#ff8f8f":"#69dca8";} };
   function showLogin(){
     $("loginGate").style.display="grid"; $("appShell").style.display="none";
@@ -80,13 +80,13 @@
       sb.from("inventory_products").select("*").order("created_at",{ascending:false}),
       sb.from("inventory_categories").select("name").order("name"),
       sb.from("inventory_departments").select("id,name").order("name"),
-      sb.from("inventory_locations").select("name").order("name"),
+      sb.from("inventory_locations").select("*").order("name"),
       sb.from("inventory_requests").select("*").order("submitted_at",{ascending:false}),
       sb.from("inventory_stock_movements").select("*,inventory_products(name,sku),inventory_departments(name)").order("created_at",{ascending:false}).limit(500),
       sb.from("inventory_damage_reports").select("*").order("submitted_at",{ascending:false})
     ]);
     for(const r of [p,c,d,l,q,m,dr])if(r.error)throw r.error;
-    products=p.data||[];requests=q.data||[];damageReports=dr.data||[];stockMovements=m.data||[];requestLoadError=q.error?.message||"";damageLoadError=dr.error?.message||"";categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies","Vehicles","Tools","Office Supplies","Appliances",...(c.data||[]).map(x=>x.name)])];departmentRecords=d.data||[];departments=departmentRecords.map(x=>x.name);locations=(l.data||[]).map(x=>x.name);
+    products=p.data||[];requests=q.data||[];damageReports=dr.data||[];stockMovements=m.data||[];requestLoadError=q.error?.message||"";damageLoadError=dr.error?.message||"";categories=[...new Set(["Electronics","Equipment","Assets","Furniture","Supplies","Vehicles","Tools","Office Supplies","Appliances",...(c.data||[]).map(x=>x.name)])];departmentRecords=d.data||[];departments=departmentRecords.map(x=>x.name);locationRecords=l.data||[];locations=locationRecords.map(x=>x.name);
   }
   document.addEventListener("click",e=>{
     const approve=e.target.closest("[data-approve-request]");
@@ -351,7 +351,13 @@
     $("departmentOptions").innerHTML=departments.map(x=>'<option value="'+esc(x)+'">').join("");
     $("locationOptions").innerHTML=locations.map(x=>'<option value="'+esc(x)+'">').join("");
     $("catlist").innerHTML=categories.map(x=>'<div class="catline">'+esc(x)+'</div>').join("");
-    $("loclist").innerHTML=locations.map(x=>'<div class="catline">'+esc(x)+'</div>').join("");
+    $("loclist").innerHTML=locationRecords.map(x=>{
+      const dept=departmentRecords.find(d=>String(d.id)===String(x.department_id));
+      const allowed=canManage&&(profile.role==="system_admin"||String(x.department_id)===String(profile.department_id));
+      return `<div class="catline" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>${esc(x.name)} <small class="muted">· ${esc(dept?.name||"Department")}</small></span>${allowed?`<span class="actions"><button type="button" class="link" data-edit-location="${esc(x.id)}">Edit</button><button type="button" class="link" style="color:#ef4444" data-delete-location="${esc(x.id)}">Delete</button></span>`:""}</div>`;
+    }).join("")||'<p class="muted">No locations have been added yet.</p>';
+    document.querySelectorAll("[data-edit-location]").forEach(b=>b.onclick=()=>editLocation(b.dataset.editLocation));
+    document.querySelectorAll("[data-delete-location]").forEach(b=>b.onclick=()=>deleteLocation(b.dataset.deleteLocation));
     renderInventoryReport();
     const reqBody=$("reqrows");
     if(reqBody){reqBody.innerHTML=requestLoadError?'<tr><td colspan="7">Could not load requests: '+esc(requestLoadError)+'</td></tr>':requests.map(r=>{
@@ -761,6 +767,21 @@
     if(error){alert("Could not add category: "+error.message);return;}
     await loadData();render();
   };
+  async function editLocation(id){
+    const record=locationRecords.find(x=>String(x.id)===String(id));if(!record)return;
+    const name=prompt("Edit storage location name:",record.name);if(name===null)return;
+    if(!name.trim())return alert("Location name cannot be empty.");
+    const {error}=await sb.from("inventory_locations").update({name:name.trim()}).eq("id",id);
+    if(error){alert("Could not update location: "+error.message);return;}
+    await loadData();render();
+  }
+  async function deleteLocation(id){
+    const record=locationRecords.find(x=>String(x.id)===String(id));if(!record)return;
+    if(!confirm("Delete the location "+record.name+"? Existing product records will keep their saved location text."))return;
+    const {error}=await sb.from("inventory_locations").delete().eq("id",id);
+    if(error){alert("Could not delete location: "+error.message);return;}
+    await loadData();render();
+  }
   $("addloc").onclick=async()=>{
     const name=prompt("Enter the new storage location:");
     if(!name||!name.trim())return;
