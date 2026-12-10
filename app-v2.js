@@ -242,6 +242,10 @@
     const when=new Date(match[2]);
     return "Agreement acknowledged · "+(Number.isNaN(when.getTime())?match[2]:when.toLocaleString());
   }
+  function responsibilitySignatureImage(notes){
+    const match=String(notes||"").match(/Handwritten signature:\s*(data:image\/png;base64,[A-Za-z0-9+/=]+)/i);
+    return match?'<br><img src="'+match[1]+'" alt="Requester handwritten signature" style="display:block;width:150px;height:42px;object-fit:contain;background:#fff;border:1px solid #d5dfeb;border-radius:5px;margin-top:5px">':"";
+  }
   function initSignaturePad(form){
     const canvas=form.querySelector("canvas[data-signature-pad]");
     const hidden=form.querySelector('input[name="electronic_signature"]');
@@ -423,7 +427,7 @@
       const actions=!canManage?"View only":status==="Pending"
         ? '<button class="link" data-approve-request="'+esc(r.id)+'">Approve</button> <button class="link" data-decline-request="'+esc(r.id)+'">Decline</button>'
         : status==="Approved" ? '<button class="link" data-checkout-request="'+esc(r.id)+'">Record Checkout</button>' : "—";
-      return '<tr><td><b>'+esc(r.item_name||"")+'</b><br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"")+" · "+esc(r.department||"")+'</small></td><td>'+esc(r.contact||"")+'</td><td><b>Quantity: '+esc(r.quantity||1)+'</b><br>'+esc(r.purpose||"")+(agreementSummary?'<br><small style="color:#16845c">✓ '+esc(agreementSummary)+'</small>':"")+'<br><small>Requested checkout: '+esc(r.checkout_date||"—")+" · Due: "+esc(r.return_date||"—")+'</small></td><td>'+esc(r.submitted_at?new Date(r.submitted_at).toLocaleString():"—")+'</td><td><b>'+esc(status)+'</b><br><small>'+esc(r.reference||"")+'</small></td><td>'+actions+'</td></tr>';
+      return '<tr><td><b>'+esc(r.item_name||"")+'</b><br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"")+" · "+esc(r.department||"")+'</small></td><td>'+esc(r.contact||"")+'</td><td><b>Quantity: '+esc(r.quantity||1)+'</b><br>'+esc(r.purpose||"")+(agreementSummary?'<br><small style="color:#16845c">✓ '+esc(agreementSummary)+'</small>'+responsibilitySignatureImage(r.notes):"")+'<br><small>Requested checkout: '+esc(r.checkout_date||"—")+" · Due: "+esc(r.return_date||"—")+'</small></td><td>'+esc(r.submitted_at?new Date(r.submitted_at).toLocaleString():"—")+'</td><td><b>'+esc(status)+'</b><br><small>'+esc(r.reference||"")+'</small></td><td>'+actions+'</td></tr>';
     }).join("")||'<tr><td colspan="7">No requests have been submitted yet.</td></tr>';}
     const damageBody=$("damageReportRows");
     if(damageBody){
@@ -449,7 +453,7 @@
         const action=!canManage?"View only":r.status==="Checked Out"
           ? '<button class="link" data-return-request="'+esc(r.id)+'">Mark Returned</button>'+deleteButton
           : '<small>Condition: '+esc(r.return_condition||"Not recorded")+'</small>'+(r.return_notes?'<small style="display:block">Notes: '+esc(r.return_notes)+'</small>':"")+deleteButton;
-        return '<tr><td>'+esc(r.reference||"—")+'<br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.item_name||"")+'<br><small>Quantity: '+esc(r.quantity||1)+'</small></td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"—")+' · '+esc(r.department||"—")+'</small>'+(agreementSummary?'<br><small style="color:#16845c">✓ '+esc(agreementSummary)+'</small>':"")+'</td><td>'+esc(r.checked_out_at?new Date(r.checked_out_at).toLocaleString():"—")+'<br><small>By: '+esc(r.checked_out_by||"—")+'</small></td><td>'+esc(r.return_date||"—")+'</td><td>'+esc(r.returned_at?new Date(r.returned_at).toLocaleString():"—")+'<br><small>Received: '+esc(r.received_by||"—")+'</small></td><td><b>'+esc(status)+'</b></td><td>'+action+'</td></tr>';
+        return '<tr><td>'+esc(r.reference||"—")+'<br><small>'+esc(r.sku||"")+'</small></td><td>'+esc(r.item_name||"")+'<br><small>Quantity: '+esc(r.quantity||1)+'</small></td><td>'+esc(r.requester_name||"")+'<br><small>ID: '+esc(r.requester_id||"—")+' · '+esc(r.department||"—")+'</small>'+(agreementSummary?'<br><small style="color:#16845c">✓ '+esc(agreementSummary)+'</small>'+responsibilitySignatureImage(r.notes):"")+'</td><td>'+esc(r.checked_out_at?new Date(r.checked_out_at).toLocaleString():"—")+'<br><small>By: '+esc(r.checked_out_by||"—")+'</small></td><td>'+esc(r.return_date||"—")+'</td><td>'+esc(r.returned_at?new Date(r.returned_at).toLocaleString():"—")+'<br><small>Received: '+esc(r.received_by||"—")+'</small></td><td><b>'+esc(status)+'</b></td><td>'+action+'</td></tr>';
       }).join("")||'<tr><td colspan="8">No checkout records yet. Use Direct Checkout or record checkout after approving a request.</td></tr>';
     }
     const ownDepartment=departmentRecords.find(d=>d.id===profile.department_id);    for(const [selectId,quantityLabel] of [["inProduct","available"],["outProduct","available"]]){
