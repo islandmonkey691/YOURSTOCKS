@@ -364,7 +364,6 @@
     document.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteProduct(b.dataset.delete));
     $("activity").innerHTML="<p>"+esc(departmentRecords.find(d=>d.id===profile.department_id)?.name||"All departments")+" inventory workspace connected.</p>";
     $("cats").innerHTML=categories.map(c=>{const count=products.filter(p=>p.category===c).length;return '<button type="button" class="stock-category-button '+(count?'':'zero')+'" data-category-filter="'+esc(c)+'"><span>'+esc(c)+'</span><b>'+count+' assets</b></button>';}).join("");
-    $("overview").innerHTML='<p>'+products.length+' separate asset records in the shared database.</p>';
     $("categoryOptions").innerHTML=categories.map(x=>'<option value="'+esc(x)+'">').join("");
     $("departmentOptions").innerHTML=departments.map(x=>'<option value="'+esc(x)+'">').join("");
     $("locationOptions").innerHTML=locations.map(x=>'<option value="'+esc(x)+'">').join("");
