@@ -308,7 +308,23 @@
     $("categoryChartUpdated").textContent="Based on current inventory and active checkouts";
     $("total").textContent=products.length;
     $("value").textContent=new Intl.NumberFormat(undefined,{style:"currency",currency:"USD"}).format(products.reduce((a,p)=>a+Number(p.unit_cost||0)*Number(p.quantity||0),0));
-    $("in").textContent=stockMovements.filter(t=>t.movement_type==="stock_in").reduce((n,t)=>n+Number(t.quantity||0),0);$("out").textContent=stockMovements.filter(t=>t.movement_type==="stock_out").reduce((n,t)=>n+Number(t.quantity||0),0);
+    const unitsIn=stockMovements.filter(t=>t.movement_type==="stock_in").reduce((n,t)=>n+Number(t.quantity||0),0),unitsOut=stockMovements.filter(t=>t.movement_type==="stock_out").reduce((n,t)=>n+Number(t.quantity||0),0);$("movementTotal").textContent=(unitsIn+unitsOut).toLocaleString();$("movementBreakdown").textContent="In "+unitsIn.toLocaleString()+" units · Out "+unitsOut.toLocaleString()+" units";
+    const summaryRoot=$("requestCheckoutSummary"),summaryCounts=$("requestCheckoutCounts");
+    if(summaryRoot&&summaryCounts){
+      const pendingCount=requests.filter(r=>String(r.status)==="Pending").length;
+      const approvedCount=requests.filter(r=>String(r.status)==="Approved").length;
+      const checkedOutCount=requests.filter(r=>String(r.status)==="Checked Out").length;
+      const returnedCount=requests.filter(r=>String(r.status)==="Returned").length;
+      summaryCounts.innerHTML=[["Pending",pendingCount],["Approved",approvedCount],["Checked out",checkedOutCount],["Returned",returnedCount]].map(([label,count])=>'<div><small>'+label+'</small><b>'+count+'</b></div>').join("");
+      const recent=requests.filter(r=>["Pending","Approved","Checked Out","Returned"].includes(String(r.status))).sort((a,b)=>new Date(b.checked_out_at||b.submitted_at||b.created_at||0)-new Date(a.checked_out_at||a.submitted_at||a.created_at||0)).slice(0,6);
+      summaryRoot.innerHTML=requestLoadError?'<p class="muted">Request activity could not be loaded: '+esc(requestLoadError)+'</p>':recent.map(r=>{
+        const status=String(r.status||"Pending");
+        const stamp=r.checked_out_at||r.submitted_at||r.created_at;
+        const dateLabel=stamp?new Date(stamp).toLocaleDateString():"Date unavailable";
+        return '<div class="request-checkout-row"><div class="request-checkout-main"><b>'+esc(r.requester_name||"Requester not recorded")+'</b><span>'+esc(r.item_name||"Item details unavailable")+' · '+esc(r.sku||"No SKU")+' · Qty '+esc(r.quantity||1)+'</span><small>'+esc(r.department||"Department not recorded")+' · '+dateLabel+'</small></div><div class="request-checkout-status">'+statusBadge(status)+'</div></div>';
+      }).join("")||'<p class="muted">No requests or checkouts have been recorded yet.</p>';
+    }
+    $("openRequestsSummary")?.addEventListener("click",()=>document.querySelector('[data-page="requests"]')?.click());
     $("low").innerHTML=products.filter(p=>Number(p.quantity)<=Number(p.reorder_level)).map(p=>'<tr><td><button type="button" class="item-name-link" data-view="'+p.id+'">'+photoMarkup(p)+'<span>'+esc(p.name)+'</span></button></td><td>'+esc(p.sku)+'</td><td>'+esc(p.location)+'</td><td>'+p.quantity+'</td><td>'+statusBadge(state(p))+'</td></tr>').join("")||'<tr><td colspan="5">No low-stock items.</td></tr>';
     const canManage=profile.role!=="staff";
     const selectedCategory=window.__yourstocksCategoryFilter||"";
