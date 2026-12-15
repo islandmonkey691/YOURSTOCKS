@@ -727,7 +727,7 @@
     const rows=checkoutLogRows();
     const escCell=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     const body=rows.map(r=>'<tr>'+
-      '<td>'+escCell(r.reference)+'</td><td>'+escCell(r.sku)+'<br>'+escCell(r.item_name)+'</td>'+
+      '<td>'+escCell(r.reference)+'</td><td>'+escCell(r.sku)+'<br>'+escCell(r.item_name)+'<br><small>'+escCell(products.find(p=>String(p.id)===String(r.product_id))?.description||"No description provided.")+'</small></td>'+
       '<td>'+escCell(r.requester_name)+'<br>ID: '+escCell(r.requester_id)+'<br>'+escCell(r.department)+'</td>'+
       '<td>'+escCell(r.checked_out_at?new Date(r.checked_out_at).toLocaleDateString():"")+'<br>By: '+escCell(actorDisplayName(r.checked_out_by))+'</td>'+
       '<td>'+escCell(r.return_date)+'</td>'+
